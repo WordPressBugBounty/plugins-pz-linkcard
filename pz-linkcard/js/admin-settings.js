@@ -11,7 +11,6 @@ document.addEventListener("DOMContentLoaded", () => {
 	const processingOverlayDelay = 500;
 	initInfobarPosition();
 	initTargetHighlightLinks();
-	initAdminScreenSwitchAnimation();
     initCachemanScrollMemory();
     initCachemanDebugToggle();
     initClickCleanupTime();
@@ -305,96 +304,6 @@ document.addEventListener("DOMContentLoaded", () => {
 		activateTargetHighlight(window.location.hash);
 	}
 
-	function initAdminScreenSwitchAnimation() {
-		const isSettings = dashboard.classList.contains("pz-settings");
-		const isCacheman = dashboard.classList.contains("pz-cacheman");
-		if (!isSettings && !isCacheman) return;
-		const switchLink = dashboard.querySelector('.pz-infobar-switch[href]');
-		if (!switchLink) return;
-
-		let navigating = false;
-		const navigate = targetUrl => {
-			if (navigating) {
-				return;
-			}
-			if (!targetUrl) return;
-			navigating = true;
-
-			if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-				window.location.assign(targetUrl);
-				window.setTimeout(() => { navigating = false; }, 1000);
-				return;
-			}
-
-			const startRect = switchLink.getBoundingClientRect();
-			const bodyStyle = window.getComputedStyle(document.body);
-			const overlayTop = parseFloat(bodyStyle.getPropertyValue("--pz-overlay-top")) || 0;
-			const overlayLeft = parseFloat(bodyStyle.getPropertyValue("--pz-overlay-left")) || 0;
-			const endRect = {
-				top: Math.max(0, overlayTop),
-				left: Math.max(0, overlayLeft),
-				right: window.innerWidth,
-				bottom: window.innerHeight,
-			};
-			endRect.width = Math.max(0, endRect.right - endRect.left);
-			endRect.height = Math.max(0, endRect.bottom - endRect.top);
-			const frame = document.createElement("div");
-			frame.className = "pz-manager-switch-frame";
-			frame.setAttribute("aria-hidden", "true");
-			Object.assign(frame.style, {
-				top: `${startRect.top}px`,
-				left: `${startRect.left}px`,
-				width: `${startRect.width}px`,
-				height: `${startRect.height}px`,
-			});
-			document.body.appendChild(frame);
-
-			frame.animate([
-				{
-					top: `${startRect.top}px`,
-					left: `${startRect.left}px`,
-					width: `${startRect.width}px`,
-					height: `${startRect.height}px`,
-					borderRadius: "6px",
-				},
-				{
-					top: `${endRect.top}px`,
-					left: `${endRect.left}px`,
-					width: `${endRect.width}px`,
-					height: `${endRect.height}px`,
-					borderRadius: "0",
-				},
-			], {
-				duration: 300,
-				easing: "cubic-bezier(0.22, 1, 0.36, 1)",
-				fill: "forwards",
-			});
-
-			window.setTimeout(() => {
-				frame.remove();
-				window.location.assign(targetUrl);
-				window.setTimeout(() => { navigating = false; }, 1000);
-			}, 340);
-		};
-
-		switchLink.addEventListener("click", event => {
-			if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-			event.preventDefault();
-			navigate(switchLink.href);
-		});
-
-		document.addEventListener("keydown", event => {
-			if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey || event.isComposing || event.key !== "F4") return;
-			const targetUrl = isSettings
-				? window.pzLinkCardAdmin?.cachemanUrl
-				: window.pzLinkCardAdmin?.settingsUrl;
-			if (!targetUrl) return;
-
-			event.preventDefault();
-			navigate(targetUrl);
-		});
-	}
-
 	function initTargetHighlightLinks() {
 		document.addEventListener("click", event => {
 			const settingLink = event.target.closest?.("a.pz-schedule-setting-link");
@@ -510,6 +419,25 @@ document.addEventListener("DOMContentLoaded", () => {
                 behavior: "smooth",
             });
         };
+
+        document.querySelectorAll('.pz-letter-setting-link').forEach(link => {
+            link.addEventListener('click', event => {
+                event.preventDefault();
+                const pageId = link.getAttribute('href').slice(1);
+                const tab = document.querySelector('.pz-tab[name="' + pageId + '"]');
+                const control = link.dataset.setting
+                    ? document.querySelector('[name="properties[' + link.dataset.setting + ']"]')
+                    : document.getElementById(link.dataset.heading || '');
+                if (!tab || !control) return;
+                tab.click();
+                requestAnimationFrame(() => {
+                    if (link.dataset.heading) control.setAttribute('tabindex', '-1');
+                    control.focus({ preventScroll: true });
+                    const row = link.dataset.heading ? control : (control.closest('tr') || control);
+                    window.scrollTo({ top: Math.max(0, window.scrollY + row.getBoundingClientRect().top - fixedTop()), behavior: 'smooth' });
+                });
+            });
+        });
 
         const activeHeadings = () => {
             const page = Array.from(pages).find(item => item.classList.contains("pz-page-active"));
@@ -1665,8 +1593,23 @@ document.addEventListener("DOMContentLoaded", () => {
         const clickLog = cacheman?.querySelector(".pz-man-click-log");
         if (!cacheman || !form || !scrollNow) return;
 
-        if (!clickLog) {
-            const savedScroll = parseInt(scrollNow.value, 10) || 0;
+        {
+            const scrollKey = "pz-click-log-scroll:" + location.pathname;
+            let savedScroll = parseInt(scrollNow.value, 10) || 0;
+            if (clickLog) {
+                try {
+                    const saved = sessionStorage.getItem(scrollKey);
+                    sessionStorage.removeItem(scrollKey);
+                    if (saved !== null && Number.isFinite(Number(saved))) savedScroll = Math.max(0, Number(saved));
+                } catch (_) { /* Continue using the posted position if storage is unavailable. */ }
+                clickLog.addEventListener("click", event => {
+                    const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+                    if (!link || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || (link.target && link.target !== "_self")) return;
+                    const destination = new URL(link.href, location.href);
+                    if (destination.origin !== location.origin || destination.pathname !== location.pathname || destination.searchParams.get("action") !== "click-log") return;
+                    try { sessionStorage.setItem(scrollKey, String(Math.max(0, Math.round(window.scrollY)))); } catch (_) { /* Storage may be unavailable. */ }
+                }, true);
+            }
             if (savedScroll > 0) {
                 // Restore before images finish loading, without a smooth-scroll delay.
                 window.requestAnimationFrame(() => {
@@ -2831,6 +2774,7 @@ document.addEventListener("DOMContentLoaded", () => {
             });
 
             document.addEventListener("click", e => {
+                if (scrollOnOpen) return;
                 if (open && !root.contains(e.target)) setOpen(false);
             });
 
@@ -2871,10 +2815,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
 		helpToggle?.addEventListener("click", () => {
 			if (open) setOpen(false);
-		});
-
-		document.addEventListener("click", event => {
-			if (open && !root.contains(event.target)) setOpen(false);
 		});
 
 		document.addEventListener("keydown", event => {

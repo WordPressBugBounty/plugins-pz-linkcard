@@ -9,8 +9,9 @@
     }
 
     // Cookies live only for this retrieval, including its individual redirect requests.
+    $initial_http_result = null;
     $request_cookies = array();
-    $request_remote = static function($request_url, $args, $head = false) use (&$request_cookies) {
+    $request_remote = static function($request_url, $args, $head = false) use (&$request_cookies, &$initial_http_result) {
         $origin = new \WpOrg\Requests\Iri($request_url);
         $cookie_values = array();
         foreach ($request_cookies as $key => $cookie) {
@@ -23,6 +24,7 @@
         if ($cookie_values) $args['headers']['Cookie'] = implode('; ', $cookie_values);
         $response = $head ? wp_safe_remote_head($request_url, $args) : wp_safe_remote_get($request_url, $args);
         if (!is_wp_error($response)) {
+            if ($initial_http_result === null) $initial_http_result = intval(wp_remote_retrieve_response_code($response));
             $headers = new \WpOrg\Requests\Response\Headers();
             foreach ((array) wp_remote_retrieve_header($response, 'set-cookie') as $value) {
                 $headers['Set-Cookie'] = $value;
@@ -69,6 +71,11 @@
 		return	preg_match('/(^|\.)microsoft\.com$/i', $check_host ) === 1;
 	};
     $get_request_args	=	function($check_url, $request_args ) use ($browser_user_agent, $is_amazon_url, $is_twitter_url, $is_jmty_url, $is_yahoo_auction_url, $is_microsoft_url ) {
+		$check_host = strtolower((string) wp_parse_url($check_url, PHP_URL_HOST));
+		if (!empty($this->options['flg-special-elecom']) && preg_match('/(^|\.)elecom\.co\.jp$/i', $check_host) === 1) {
+			$request_args['user-agent'] = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.7 Mobile/15E148 Safari/604.1';
+			return $request_args;
+		}
 		if	(!empty($this->options['flg-special-microsoft'] ) && $is_microsoft_url($check_url ) ) {
 			$request_args['user-agent']	=	'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)';
 			return	$request_args;
@@ -283,8 +290,15 @@ REGEX;
     $is_twitter_access	=	$is_twitter_url($url_access );
 	$is_jmty_access		=	$is_jmty_url($url_access );
 	$is_yahoo_auction_access	=	$is_yahoo_auction_url($url_access );
-    $blocked_local_url	=	$this->pz_ShouldBlockLocalAddress($normalize_request_url($url)) || ($url_access && $this->pz_ShouldBlockLocalAddress($url_access));
-    if (!$url_access || $invalid_request_url) {
+    $original_blocked = $this->pz_ShouldBlockLocalAddress($normalize_request_url($url), $original_block_reason);
+    $destination_blocked = $url_access && $this->pz_ShouldBlockLocalAddress($url_access, $destination_block_reason);
+    $dns_resolution_failed = ($original_blocked && $original_block_reason === 'dns_resolution_failed')
+        || ($destination_blocked && $destination_block_reason === 'dns_resolution_failed');
+    $blocked_local_url = ($original_blocked && $original_block_reason !== 'dns_resolution_failed')
+        || ($destination_blocked && $destination_block_reason !== 'dns_resolution_failed');
+    if ($dns_resolution_failed && !$blocked_local_url) {
+        $rget_data = new WP_Error('pz_lkc_dns_resolution_failed', 'DNS resolution failed: no IP address could be resolved.');
+    } elseif (!$url_access || $invalid_request_url) {
         $rget_data = new WP_Error('pz_lkc_invalid_url', 'Invalid HTTP request URL');
     } elseif ($blocked_local_url) {
         $rget_data	=	new WP_Error('pz_lkc_local_redirect', 'Local address blocked' );
@@ -336,22 +350,40 @@ REGEX;
     $domain_url		=	$url_info['domain_url'];	// ドメインURL
 
     // ローカルアドレス確認
+    if (!$headers_only && $this->pz_IsCardRetrievalPending($data)) {
+        $data['_initial_http_result'] = $initial_http_result;
+    }
+
+    $request_error_excerpt = is_wp_error($rget_data)
+        ? implode(' / ', $rget_data->get_error_messages())
+        : '';
+
+    $request_error_result = -1;
+    if (is_wp_error($rget_data)) {
+        $request_error_message = $rget_data->get_error_message();
+        if (preg_match('/^cURL error ([0-9]+):/', $request_error_message, $error_match)) {
+            $request_error_result = intval($error_match[1]);
+        } elseif (strpos($request_error_message, 'DNS resolution failed') === 0) {
+            $request_error_result = 6;
+        }
+    }
+
     if	($blocked_local_url ) {
         $data['id']					=	$data['id'] ?? '';					// リンクカードID
         $data['url']				=	$url;								// リンク先：URL
         $data['url_redir']			=	$url_redir;							// リンク先：リダイレクト先
         $data['scheme']				=	$data['scheme'] ?? '';				// リンク先：URLスキーム
         $data['domain']				=	$data['domain'] ?? '';				// リンク先：URLドメイン
-        $data['title']				=	__('Invalid URL', 'pz-linkcard' );	// リンク先：タイトル
-        $data['excerpt']			=	'';									// リンク先：抜粋文
+        $data['title']				=	__('Retrieval failed.', 'pz-linkcard' );	// リンク先：タイトル
+        $data['excerpt']			=	$request_error_excerpt;									// リンク先：抜粋文
         $data['regist_title']		=	$data['title'] ?? '';				// リンク先：タイトル
-        $data['regist_excerpt']		=	'';									// リンク先：抜粋文
+        $data['regist_excerpt']		=	$data['excerpt'];									// リンク先：抜粋文
         $data['sns_nexttime']		=	253402300799;						// SNS：次回取得日時
         $data['alive_nexttime']		=	253402300799;						// 生存確認：次回確認日時
-        $data['regist_time']		=	$this->now;							// 登録時：登録日時
-        $data['regist_result']		=	403;								// 登録時：HTTPレスポンス
+        $data['regist_time']		=	!empty($data['regist_time']) ? $data['regist_time'] : current_time('timestamp', false);							// 登録時：登録日時
+        $data['regist_result']		=	$initial_http_result ?? $request_error_result;								// 登録時：HTTPレスポンス
         $data['update_time']		=	$this->now;							// 更新：最終更新日
-        $data['update_result']		=	403;								// 更新：HTTPレスポンス
+        $data['update_result']		=	$request_error_result;								// 更新：HTTPレスポンス
 
         $data['alive_result'] = $data['update_result'];
         $data['alive_time'] = $data['update_time'];
@@ -362,14 +394,11 @@ REGEX;
 
     // エラーチェック
     if ($err_no ) {
+        $excerpt = $request_error_excerpt;
         $http_type		=	'';
         $http_body		=	'';
-        if	($rget_data->get_error_code() === 'pz_lkc_robots_disallowed' ) {
-            $http_code	=	403;
-            $title		=	__('Blocked by robots.txt.', 'pz-linkcard' );
-        } else {
-            $http_code	=	-1;
-        }
+        $http_code = $request_error_result;
+        $title = __('Retrieval failed.', 'pz-linkcard');
     } else {
         $http_type		=	$rget_data['headers']['content-type'];		// Content_Type
         $http_body		=	$rget_data['body'];							// HTTPボディー

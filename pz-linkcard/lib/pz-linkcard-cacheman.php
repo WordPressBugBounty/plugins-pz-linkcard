@@ -16,6 +16,8 @@ if (!class_exists('WP_List_Table')) {
 }
 require_once __DIR__.'/pz-linkcard-search-query-parser.php';
 
+$origin_return_url = isset($_GET['return_url']) && is_string($_GET['return_url']) ? wp_validate_redirect(esc_url_raw(wp_unslash($_GET['return_url'])), '') : '';
+
 $operation_notice = '';
 $bulk_operations = array(
 	'renew' => __('Renew Cache', 'pz-linkcard'),
@@ -51,9 +53,7 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
 					$result = !empty($data['thumbnail']) && $this->pz_GetImage($data['thumbnail'], true);
 					break;
 				case 'renew_sns':
-					$data['sns_nexttime'] = 0;
-					$data = $this->pz_SetCache($data);
-					$result = is_array($data) ? $this->pz_RenewSNSCount($data) : false;
+					$result = $this->pz_RenewSNSCount($data, true);
 					break;
 				case 'renew_postid':
 					$post_ids = !empty($data['url']) ? $this->pz_FindUsedPostIDs($data['url']) : null;
@@ -81,13 +81,15 @@ if (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST' &
 			}
 			if ($result) { $success++; }
 		}
-		$operation_notice = !$ids ? __('Not selected', 'pz-linkcard') : ($operation === 'renew' ? __('Content retrieval queued', 'pz-linkcard') : $bulk_operations[$operation]).' — '.__('Success:', 'pz-linkcard').' '.number_format_i18n($success).' / '.number_format_i18n(count($ids));
+		$operation_notice = !$ids ? __('Not selected', 'pz-linkcard') : $bulk_operations[$operation].' — '.__('Success:', 'pz-linkcard').' '.number_format_i18n($success).' / '.number_format_i18n(count($ids));
 	}
 }
 
 $list = new class($this->db_card, $this->domain, function ($timestamp) {
 	return wp_kses($this->pz_Date($this->options['date-format-man'], $timestamp), array('br' => array()));
-}, $this->plugin_dir_url.'img/', !empty($this->options['debug-mode'])) extends WP_List_Table {
+}, $this->plugin_dir_url.'img/', !empty($this->options['debug-mode']), function ($result) {
+	return $this->pz_HTTPMessage($result);
+}) extends WP_List_Table {
 	private $card_table;
 	private $site_domain;
 	private $conditions;
@@ -98,22 +100,24 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 	private $format_date;
 	private $sort_icon_url;
 	private $debug_mode;
+	private $result_message;
 
-	public function __construct($table, $domain, $format_date, $sort_icon_url, $debug_mode) {
+	public function __construct($table, $domain, $format_date, $sort_icon_url, $debug_mode, $result_message) {
 		parent::__construct(array('singular' => 'linkcard', 'plural' => 'linkcards', 'ajax' => false));
 		global $wpdb;
 		$this->card_table = $table;
 		$this->site_domain = $domain;
 		$this->format_date = $format_date;
+		$this->result_message = $result_message;
 		$this->sort_icon_url = $sort_icon_url;
 		$this->debug_mode = $debug_mode;
 		$this->conditions = array(
 			'all' => '1=1',
 			'external' => $wpdb->prepare('domain <> %s', $domain),
 			'internal' => $wpdb->prepare('domain = %s', $domain),
-			'modified' => 'alive_result <> update_result',
-			'error' => 'alive_result IS NOT NULL AND alive_result <> 0 AND (alive_result < 100 OR alive_result >= 400)',
-			'unregistered' => '(regist_time IS NULL OR regist_time = 0)',
+			'modified' => 'regist_result <> update_result',
+			'error' => 'update_result IS NOT NULL AND update_result <> 0 AND (update_result < 200 OR update_result >= 400)',
+			'unregistered' => '(regist_result IS NULL OR regist_result = 0)',
 		);
 		$filter = isset($_GET['filter']) && is_string($_GET['filter']) ? sanitize_key(wp_unslash($_GET['filter'])) : 'all';
 		$this->filter = isset($this->conditions[$filter]) ? $filter : 'all';
@@ -144,7 +148,10 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 			'alive_nexttime' => __('Next<br>Alive<br>Check<br>Date', 'pz-linkcard'),
 			'use_post_id1' => __('Published<br>Post<br>ID', 'pz-linkcard'),
 			'click_count' => __('Click<br>Count', 'pz-linkcard'),
-			'update_result' => __('Result<br>code', 'pz-linkcard'),
+			'regist_result' => __('Retrieved<br>Result<br>code', 'pz-linkcard'),
+			'alive_result' => __('Checked<br>Result<br>code', 'pz-linkcard'),
+			'latest_result' => __('Latest<br>Result<br>code', 'pz-linkcard'),
+			'update_result' => __('Result<br>code<br>(Latest)', 'pz-linkcard'),
 		);
 		if (!$this->debug_mode) { unset($columns['sns_nexttime'], $columns['alive_nexttime']); }
 		return $columns;
@@ -169,8 +176,7 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 				}
 				$html = implode('<br>', $links);
 			} else {
-				$html = $this->card_sort_heading($column, $label);
-				if ($column === 'update_result') { $html .= '<br>'.$this->card_sort_heading('alive_result', __('(Last)', 'pz-linkcard')); }
+				$html = $this->card_sort_heading(in_array($column, array('update_result', 'regist_result'), true) ? 'regist_result' : ($column === 'latest_result' ? 'update_result' : $column), $label);
 			}
 			echo '<th scope="col"'.$attributes.'>'.$html.'</th>';
 		}
@@ -181,14 +187,14 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 		$order = isset($_GET['order']) && is_string($_GET['order']) && sanitize_key(wp_unslash($_GET['order'])) === 'asc' ? 'asc' : 'desc';
 		$active = $current === $column;
 		$next_order = !$active || $order === 'asc' ? 'desc' : 'asc';
-		$url = add_query_arg(array(
+		$url = $this->list_filter_url(array(
 			'page' => 'pz-linkcard-cacheman',
 			'filter' => $this->filter,
 			'refine' => $this->domain_filter,
 			's' => $this->search,
 			'orderby' => $column,
 			'order' => $next_order,
-		), admin_url('tools.php'));
+		));
 		$icon = !$active ? 'sort_none.svg' : ($order === 'asc' ? 'sort_asc.svg' : 'sort_desc.svg');
 		return '<a class="pz-card-list-sort" href="'.esc_url($url).'" aria-label="'.esc_attr(wp_strip_all_tags($label).' — '.($next_order === 'asc' ? __('Ascending', 'default') : __('Descending', 'default'))).'"'.($active ? ' aria-current="true"' : '').'><span>'.wp_kses($label, array('br' => array())).'</span><img src="'.esc_url($this->sort_icon_url.$icon).'" alt="" width="16" height="16"></a>';
 	}
@@ -198,7 +204,7 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 	}
 
 	public function single_row($item) {
-		echo '<tr data-pz-card-id="'.esc_attr($item['id']).'"'.(!empty($item['_async_images']) ? ' data-pz-async-images="1"' : '').' data-pz-regist-title="'.esc_attr($item['regist_title'] ?? '').'"'.(!empty($item['_pending']) ? ' data-pz-pending-id="'.esc_attr($item['id']).'"' : '').'>';
+		echo '<tr id="pz-card-row-'.esc_attr($item['id']).'" data-pz-card-id="'.esc_attr($item['id']).'"'.(!empty($item['_async_images']) ? ' data-pz-async-images="1"' : '').' data-pz-regist-title="'.esc_attr($item['regist_title'] ?? '').'"'.(!empty($item['_pending']) ? ' data-pz-pending-id="'.esc_attr($item['id']).'"' : '').'>';
 		$this->single_row_columns($item);
 		echo '</tr>';
 	}
@@ -224,7 +230,7 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 		foreach (array('' => __('Bulk Actions', 'pz-linkcard'), 'renew' => __('Renew Cache', 'pz-linkcard'), 'renew_thumbnail' => __('Renew Thumbnail Image', 'pz-linkcard'), 'renew_sns' => __('Renew SNS Count', 'pz-linkcard'), 'renew_postid' => __('Renew Post ID', 'pz-linkcard'), 'alive' => __('Check Status', 'pz-linkcard'), 'delete' => __('Delete from Cache', 'pz-linkcard')) as $value => $label) {
 			echo '<option value="'.esc_attr($value).'">'.esc_html($label).'</option>';
 		}
-		echo '</select><button type="submit" form="pz-linkcard-actions" class="button action">'.esc_html__('Search', 'pz-linkcard').'</button></div>';
+		echo '</select><button type="submit" form="pz-linkcard-actions" class="button action">'.esc_html__('Run', 'pz-linkcard').'</button></div>';
 	}
 
 	protected function extra_tablenav($which) {
@@ -252,7 +258,7 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 		$labels = array('all' => __('All', 'pz-linkcard'), 'external' => __('External Links', 'pz-linkcard'), 'internal' => __('Internal Links', 'pz-linkcard'), 'modified' => __('HTTP Status Changed', 'pz-linkcard'), 'error' => __('Broken Link', 'pz-linkcard'), 'unregistered' => __('Unregistered', 'pz-linkcard'));
 		$views = array();
 		foreach ($labels as $key => $label) {
-			$url = add_query_arg(array('page' => 'pz-linkcard-cacheman', 'filter' => $key), admin_url('tools.php'));
+			$url = $this->list_filter_url(array('filter' => $key));
 			$views[$key] = '<a href="'.esc_url($url).'"'.($key === $this->filter ? ' class="current" aria-current="page"' : '').'>'.esc_html($label).'<span class="count">('.esc_html(number_format_i18n($this->counts[$key])).')</span></a>';
 		}
 		return $views;
@@ -264,9 +270,9 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 			'SELECT COUNT(*) AS `all`,
 			COUNT(CASE WHEN domain <> %s THEN 1 END) AS `external`,
 			COUNT(CASE WHEN domain = %s THEN 1 END) AS `internal`,
-			COUNT(CASE WHEN alive_result <> update_result THEN 1 END) AS `modified`,
-			COUNT(CASE WHEN alive_result IS NOT NULL AND alive_result <> 0 AND (alive_result < 100 OR alive_result >= 400) THEN 1 END) AS `error`,
-			COUNT(CASE WHEN regist_time IS NULL OR regist_time = 0 THEN 1 END) AS `unregistered`
+			COUNT(CASE WHEN regist_result <> update_result THEN 1 END) AS `modified`,
+			COUNT(CASE WHEN update_result IS NOT NULL AND update_result <> 0 AND (update_result < 200 OR update_result >= 400) THEN 1 END) AS `error`,
+			COUNT(CASE WHEN regist_result IS NULL OR regist_result = 0 THEN 1 END) AS `unregistered`
 			FROM %i',
 			$this->site_domain, $this->site_domain, $this->card_table
 		));
@@ -290,7 +296,7 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 			}
 		}
 		$orderby = isset($_GET['orderby']) && is_string($_GET['orderby']) ? sanitize_key(wp_unslash($_GET['orderby'])) : 'id';
-		$allowed_orderby = array('id', 'title', 'url', 'alive_result', 'sns_twitter', 'sns_facebook', 'sns_hatena', 'sns_qiita_likes');
+		$allowed_orderby = array('id', 'title', 'url', 'regist_result', 'alive_result', 'sns_twitter', 'sns_facebook', 'sns_hatena', 'sns_qiita_likes');
 		foreach ($this->get_sortable_columns() as $sortable) {
 			$allowed_orderby[] = $sortable[0];
 		}
@@ -349,9 +355,9 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 			$title_html = !empty($item['_pending']) ? esc_html__('Retrieving...', 'pz-linkcard').'<span class="pz-man-pending-loader" aria-hidden="true"></span>' : esc_html($item['title'] ?: __('(no title)', 'pz-linkcard'));
 			$title_class = (string) ($item['title'] ?? '') !== (string) ($item['regist_title'] ?? '') ? ' pz-card-list-changed' : '';
 			$error_icon = '';
-			foreach (array('alive_result', 'update_result') as $status_key) {
+			foreach (array('update_result') as $status_key) {
 				$status = isset($item[$status_key]) ? (int) $item[$status_key] : null;
-				if ($status !== null && $status !== 0 && ($status < 100 || $status >= 400)) {
+				if ($status !== null && $status !== 0 && ($status < 200 || $status >= 400)) {
 					$ignored = !empty($item['no_failure']);
 					$icon_class = $ignored ? 'pz-man-body-url-error-ignore dashicons dashicons-warning' : 'pz-man-body-url-error dashicons dashicons-dismiss';
 					$message = $ignored ? __('A recorded HTTP status code indicates an error, but the error is being ignored for this card.', 'pz-linkcard') : __('A recorded HTTP status code indicates an error. You can choose to ignore the error on the card editing screen.', 'pz-linkcard');
@@ -369,9 +375,21 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 		}
 		if ($column_name === 'domain') {
 			$domain = (string) ($item['domain'] ?? '');
+			$display_domain = $domain;
+			$encoded_domain = $domain;
+			if ($domain !== '' && defined('INTL_IDNA_VARIANT_UTS46')) {
+				if (function_exists('idn_to_utf8')) {
+					$decoded = idn_to_utf8($domain, 0, INTL_IDNA_VARIANT_UTS46);
+					if (is_string($decoded) && $decoded !== '') $display_domain = $decoded;
+				}
+				if (function_exists('idn_to_ascii')) {
+					$encoded = idn_to_ascii($domain, 0, INTL_IDNA_VARIANT_UTS46);
+					if (is_string($encoded) && $encoded !== '') $encoded_domain = $encoded;
+				}
+			}
 			$site_icon = !empty($item['_favicon_url']) ? '<img class="pz-card-list-site-icon" src="'.esc_url($item['_favicon_url']).'" alt="" width="14" height="14" loading="lazy">' : '';
-			$domain_link = $domain !== '' ? '<a href="'.esc_url($this->list_filter_url(array('refine' => $domain))).'">'.$site_icon.esc_html($domain).'</a>' : '-';
-			return '<div class="pz-card-list-lines4 pz-card-list-domain" title="'.esc_attr($domain.' / '.($item['site_name'] ?? '')).'"><span class="pz-card-list-domain-line">'.$domain_link.'</span>'.(!empty($item['site_name']) ? '<br><span class="pz-card-list-site-name">'.esc_html((string) $item['site_name']).'</span>' : '').'</div>';
+			$domain_link = $domain !== '' ? '<a href="'.esc_url($this->list_filter_url(array('refine' => $domain))).'" title="'.esc_attr($encoded_domain).'">'.$site_icon.esc_html($display_domain).'</a>' : '-';
+			return '<div class="pz-card-list-lines4 pz-card-list-domain" title="'.esc_attr($encoded_domain).'"><span class="pz-card-list-domain-line">'.$domain_link.'</span>'.(!empty($item['site_name']) ? '<br><span class="pz-card-list-site-name">'.esc_html((string) $item['site_name']).'</span>' : '').'</div>';
 		}
 		if ($column_name === 'excerpt') {
 			$changed_class = (string) ($item['excerpt'] ?? '') !== (string) ($item['regist_excerpt'] ?? '') ? ' pz-card-list-changed' : '';
@@ -403,16 +421,42 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 			}
 			return $links ? '<div class="pz-card-list-lines4">'.implode('<br>', $links).'</div>' : '-';
 		}
+		if (in_array($column_name, array('regist_result', 'alive_result', 'latest_result'), true)) {
+			$value = $item[$column_name === 'latest_result' ? 'update_result' : $column_name] ?? null;
+			$result = $value === null ? '-' : (string) $value;
+			$title = (string) call_user_func($this->result_message, $result);
+			return '<span'.$this->result_code_class($value).' title="'.esc_attr($title).'">'.esc_html($result).'</span>';
+		}
 		if ($column_name === 'update_result') {
-			$result = (string) ($item['update_result'] ?? '-');
-			$latest_result = (string) ($item['alive_result'] ?? '-');
-			return esc_html($result).($result !== $latest_result ? '<br><span>('.esc_html($latest_result).')</span>' : '');
+			$result_value = $item['regist_result'] ?? null;
+			$latest_result_value = $item['update_result'] ?? null;
+			$result = $result_value === null ? '-' : (string) $result_value;
+			$latest_result = $latest_result_value === null ? '-' : (string) $latest_result_value;
+			$result_class = $this->result_code_class($result_value);
+			$latest_result_class = $this->result_code_class($latest_result_value);
+			$result_title = (string) call_user_func($this->result_message, $result);
+			$latest_title = (string) call_user_func($this->result_message, $latest_result);
+			return '<span'.$result_class.' title="'.esc_attr($result_title).'">'.esc_html($result).'</span>'.($result !== $latest_result ? '<br><span'.$latest_result_class.' title="'.esc_attr($latest_title).'">('.esc_html($latest_result).')</span>' : '');
 		}
 		if ($column_name === 'click_count') {
-			$url = add_query_arg(array('page' => 'pz-linkcard-cacheman', 'action' => 'click-log', 'cache_id' => absint($item['id'])), admin_url('tools.php'));
+			$return_url = $this->list_filter_url(array(
+				'filter' => $this->filter,
+				's' => rawurlencode($this->search),
+				'refine' => rawurlencode($this->domain_filter),
+				'paged' => max(1, $this->get_pagenum()),
+				'orderby' => isset($_GET['orderby']) && is_string($_GET['orderby']) ? sanitize_key(wp_unslash($_GET['orderby'])) : 'id',
+				'order' => isset($_GET['order']) && is_string($_GET['order']) && sanitize_key(wp_unslash($_GET['order'])) === 'asc' ? 'asc' : 'desc',
+			)).'#pz-card-row-'.absint($item['id']);
+			$url = add_query_arg(array('page' => 'pz-linkcard-cacheman', 'action' => 'click-log', 'cache_id' => absint($item['id']), 'return_url' => rawurlencode($return_url)), admin_url('tools.php'));
 			return '<a href="'.esc_url($url).'" title="'.esc_attr__('History', 'pz-linkcard').'">'.esc_html(number_format_i18n((int) ($item['click_count'] ?? 0))).'</a>';
 		}
 		return esc_html((string) ($item[$column_name] ?? ''));
+	}
+
+	private function result_code_class($value) {
+		if (!is_numeric($value)) { return ''; }
+		$code = (int) $value;
+		return $code !== 0 && ($code < 200 || $code > 399) ? ' class="pz-card-list-result-error"' : '';
 	}
 
 	private function format_share_count($value) {
@@ -424,6 +468,9 @@ $list = new class($this->db_card, $this->domain, function ($timestamp) {
 	}
 
 	private function list_filter_url($args) {
+		if (isset($_GET['return_url']) && is_string($_GET['return_url'])) {
+			$args['return_url'] = wp_validate_redirect(esc_url_raw(wp_unslash($_GET['return_url'])), '');
+		}
 		return add_query_arg(array_merge(array('page' => 'pz-linkcard-cacheman', 'filter' => 'all'), $args), admin_url('tools.php'));
 	}
 };
@@ -467,7 +514,8 @@ require __DIR__.'/pz-linkcard-cacheman-infobar.php';
 		<span class="screen-reader-text"><?php esc_html_e('Loading…', 'default'); ?></span>
 	</div>
 	<div class="pz-header">
-		<h1><span class="pz-header-title"><a class="pz-header-title-link" href="<?php echo esc_url(admin_url('tools.php?page=pz-linkcard-cacheman')); ?>"><span class="pz-header-title-icon dashicons dashicons-archive" aria-hidden="true"></span><span class="pz-header-title-text"><?php esc_html_e('Pz-LinkCard Manager', 'pz-linkcard'); ?></span></a><a class="pz-help-icon" href="<?php echo esc_url(self::AUTHOR_URL.'/pz-linkcard-manager'); ?>" rel="external noopener noreferrer help" referrerpolicy="no-referrer" target="_blank"><img src="<?php echo esc_url($this->plugin_dir_url.'img/help.png'); ?>" width="16" height="16" title="<?php esc_attr_e('Help', 'pz-linkcard'); ?>" alt="<?php esc_attr_e('Help', 'pz-linkcard'); ?>"></a></span></h1>
+		<h1><?php if ($origin_return_url) : ?><a class="pz-header-dashboard-back" href="<?php echo esc_url($origin_return_url); ?>" title="<?php esc_attr_e('Return to Previous Page', 'pz-linkcard'); ?>" aria-label="<?php esc_attr_e('Return to Previous Page', 'pz-linkcard'); ?>"><span class="dashicons dashicons-exit" aria-hidden="true"></span></a><?php endif; ?>
+		<span class="pz-header-title"><a class="pz-header-title-link" href="<?php echo esc_url(admin_url('tools.php?page=pz-linkcard-cacheman')); ?>"><span class="pz-header-title-icon dashicons dashicons-archive" aria-hidden="true"></span><span class="pz-header-title-text"><?php esc_html_e('Pz-LinkCard Manager', 'pz-linkcard'); ?></span></a><a class="pz-help-icon" href="<?php echo esc_url(self::AUTHOR_URL.'/pz-linkcard-manager'); ?>" rel="external noopener noreferrer help" referrerpolicy="no-referrer" target="_blank"><img src="<?php echo esc_url($this->plugin_dir_url.'img/help.png'); ?>" width="16" height="16" title="<?php esc_attr_e('Help', 'pz-linkcard'); ?>" alt="<?php esc_attr_e('Help', 'pz-linkcard'); ?>"></a></span></h1>
 	</div>
 	<hr class="wp-header-end">
 	<?php if (!empty($this->options['error-mode']) && empty($this->options['error-mode-hide'])) : ?>
@@ -482,6 +530,7 @@ require __DIR__.'/pz-linkcard-cacheman-infobar.php';
 	</form>
 	<form class="pz-card-list-form" method="get" action="<?php echo esc_url(admin_url('tools.php')); ?>">
 		<input type="hidden" name="page" value="pz-linkcard-cacheman">
+		<?php if ($origin_return_url) : ?><input type="hidden" name="return_url" value="<?php echo esc_attr($origin_return_url); ?>"><?php endif; ?>
 		<input type="hidden" name="filter" value="<?php echo esc_attr(isset($_GET['filter']) && is_string($_GET['filter']) ? sanitize_key(wp_unslash($_GET['filter'])) : 'all'); ?>">
 		<div class="pz-card-list-heading-row">
 			<?php $list->views(); ?>

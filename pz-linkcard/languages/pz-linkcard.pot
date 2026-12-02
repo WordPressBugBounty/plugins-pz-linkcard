@@ -506,6 +506,9 @@ msgid "Pz Card"
 msgstr ""
 
 #: ../lib/pz-linkcard-oldman-list.php:322
+msgid "Between m and n, inclusive"
+msgstr ""
+
 msgid "Comparison operators"
 msgstr ""
 
@@ -1251,6 +1254,12 @@ msgid "Retrieve Title and Start Date."
 msgstr ""
 
 #: ../lib/pz-linkcard-settings-advanced.php:167
+msgid "ELECOM"
+msgstr ""
+
+msgid "Adjust parameters for ELECOM."
+msgstr ""
+
 msgid "Microsoft"
 msgstr ""
 
@@ -4071,7 +4080,7 @@ msgid "The requested page could not be found."
 msgstr ""
 
 #: ../lib/pz-linkcard-settings-advanced.php
-msgid "Use a dedicated User-Agent for Microsoft."
+msgid "Adjust parameters for Microsoft."
 msgstr ""
 
 #: ../lib/pz-linkcard-oldman.php
@@ -4185,4 +4194,93 @@ msgstr ""
 
 #: lib/pz-linkcard-settings-advanced.php
 msgid "Compatibility Settings"
+msgstr ""
+
+msgid "Properties"
+msgstr ""
+
+msgid "Site name"
+msgstr ""
+
+msgid "Registration date"
+msgstr ""
+
+msgid "Update date"
+msgstr ""
+
+msgid "Current post ID"
+msgstr ""
+
+msgid "Close"
+msgstr ""
+
+msgid "Loading..."
+msgstr ""
+
+msgid "Failed to load card properties."
+msgstr ""
+
+msgid "Link card properties"
+msgstr ""
+
+#: pz-linkcard.php
+msgid "[Pz] LinkCard"
+msgstr ""
+
+#: pz-linkcard.php
+msgid "Click Manager"
+msgstr ""
+
+#: pz-linkcard.php
+msgid "Card Settings"
+msgstr ""
+
+#: lib/pz-linkcard-get-remote.php
+msgid "Retrieval failed."
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php lib/pz-linkcard-cacheman-screen.php
+msgid "Result code (retrieved)"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php lib/pz-linkcard-cacheman-screen.php
+msgid "Result code (latest)"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php lib/pz-linkcard-cacheman-screen.php
+msgid "Result code (retrieved/latest)"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php
+msgid "Retrieved<br>Result<br>code"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php
+msgid "Latest<br>Result<br>code"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php
+msgid "Result<br>code<br>(Latest)"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php lib/pz-linkcard-cacheman-screen.php
+msgid "Result code (checked)"
+msgstr ""
+
+#: lib/pz-linkcard-cacheman.php lib/pz-linkcard-cacheman-screen.php
+msgid "Checked<br>Result<br>code"
+msgstr ""
+
+#: lib/pz-linkcard-settings-letter.php
+#, php-format
+msgid "* The displayed text can be configured on the %1$s and %2$s tabs."
+msgstr ""
+
+#: lib/pz-linkcard-settings-card.php
+#, php-format
+msgid "Configure the text appearance on the %s tab."
+msgstr ""
+
+#: lib/pz-linkcard-cacheman-click.php
+msgid "Sequence Number"
 msgstr ""

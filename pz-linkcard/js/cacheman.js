@@ -3,6 +3,16 @@
     $(function () {
         const root = document.querySelector(".pz-card-list");
         if (!root) return;
+        const restoreCardRow = () => {
+            if (!/^#pz-card-row-\d+$/.test(window.location.hash)) return;
+            const row = document.getElementById(window.location.hash.slice(1));
+            if (row && root.contains(row)) row.scrollIntoView({ block: "center" });
+        };
+        if (document.readyState === "complete") requestAnimationFrame(restoreCardRow);
+        else window.addEventListener("load", () => requestAnimationFrame(restoreCardRow), { once: true });
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) requestAnimationFrame(restoreCardRow);
+        });
         const updateUrlTooltip = link => {
             if (link.scrollWidth > link.clientWidth) link.title = link.textContent;
             else link.removeAttribute("title");
@@ -101,7 +111,7 @@
             if (!response.ok || !result?.success) throw new Error(pzCardList.queueFailed);
             return result.data;
         };
-        const schedulePending = () => {
+        const schedulePending = (delay = 2000) => {
             if (!pendingRows.size || pendingTimer !== null) return;
             pendingTimer = setTimeout(async () => {
                 try {
@@ -139,7 +149,7 @@
                 } catch (error) { /* Keep the reservation and retry status checks. */ }
                 pendingTimer = null;
                 schedulePending();
-            }, 2000);
+            }, delay);
         };
         const queueRefresh = async button => {
             const id = Number(button.value);
@@ -162,7 +172,7 @@
                 const result = await pendingRequest({ queue_card_id: String(id) });
                 if (Number(result.queued_id) !== id) throw new Error(pzCardList.queueFailed);
                 pendingRows.set(id, row);
-                schedulePending();
+                schedulePending(0);
             } catch (error) {
                 setRowActionsPending(row, false);
                 delete row.dataset.pzPendingId;
@@ -217,14 +227,17 @@
                     else rowChecks()[0]?.focus();
                     return;
                 }
-                if (count >= 11 && !window.confirm(pzCardList.manyMessage)) { event.preventDefault(); return; }
+                if (count >= 11) {
+                    if (!window.confirm(pzCardList.manyMessage)) event.preventDefault();
+                    return;
+                }
             }
             const deleting = name === "single_delete" || (name !== "single_renew" && actionForm.elements.namedItem("bulk_action")?.value === "delete");
             if (deleting && !window.confirm(actionForm.dataset.deleteConfirm)) event.preventDefault();
         });
         document.addEventListener("submit", event => { if (!event.defaultPrevented) saveScroll(); });
         const loader = document.getElementById("pz-overlay-proc");
-        const showLoader = (delay = 30000) => {
+        const showLoader = (delay = 500) => {
             root.setAttribute("aria-busy", "true");
             if (!loader) return;
             const menu = document.getElementById("adminmenuwrap");
@@ -269,8 +282,7 @@
             const button = document.getElementById("show-settings-link");
             if (!panel || !button) return;
             const parent = panel.offsetParent || panel.parentElement;
-            const parentRect = parent.getBoundingClientRect();
-            const right = parentRect.left + parent.clientLeft + parent.clientWidth - button.getBoundingClientRect().right;
+            const right = parent.getBoundingClientRect().left + parent.clientLeft + parent.clientWidth - button.getBoundingClientRect().right;
             panel.style.setProperty("--pz-options-panel-right", `${right}px`);
         };
         $(document).on("screen:options:open", alignOptionsPanel);
@@ -330,16 +342,82 @@
         const closePanel = () => {
             document.querySelectorAll("#screen-meta-links .show-settings[aria-expanded='true']").forEach(button => button.click());
         };
-        document.addEventListener("click", event => {
-            if (event.target instanceof Element && !event.target.closest("#screen-meta, #screen-meta-links")) closePanel();
-        });
         const search = document.getElementById("pz-linkcard-search-search-input");
         const focusSearch = () => { search?.focus(); search?.select(); };
+        const pageFocusKey = "pz-card-list-page-focus:" + location.pathname;
+        window.addEventListener("pageshow", () => {
+            let pending;
+            try {
+                pending = JSON.parse(sessionStorage.getItem(pageFocusKey));
+                sessionStorage.removeItem(pageFocusKey);
+            } catch (error) { return; }
+            if (!pending || pending.url !== location.href || !Number.isInteger(pending.index) || pending.index < 0) return;
+            requestAnimationFrame(() => {
+                const checks = [...root.querySelectorAll('.wp-list-table thead input[type="checkbox"], .wp-list-table tbody input[type="checkbox"]')]
+                    .filter(input => !input.disabled && input.getClientRects().length);
+                checks[Math.min(pending.index, checks.length - 1)]?.focus();
+            });
+        });
+        const filterFocusKey = "pz-card-list-filter-focus:" + location.pathname;
+        try {
+            const pendingUrl = sessionStorage.getItem(filterFocusKey);
+            sessionStorage.removeItem(filterFocusKey);
+            if (pendingUrl === location.href) {
+                root.querySelector('.subsubsub a[aria-current="page"], .subsubsub a.current')?.focus();
+            }
+        } catch (error) { /* Filtering remains available without session storage. */ }
+        root.addEventListener("keydown", event => {
+            if (event.defaultPrevented || event.isComposing || event.key !== "Enter" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+            const link = event.target;
+            if (!(link instanceof Element) || !link.matches(".subsubsub a[href]")) return;
+            try {
+                sessionStorage.setItem(filterFocusKey, link.href);
+            } catch (error) { /* Keep the native link navigation. */ }
+        });
+        let filterTabEntry = false;
+        document.addEventListener("keydown", event => {
+            filterTabEntry = event.key === "Tab";
+        }, true);
+        document.addEventListener("pointerdown", () => { filterTabEntry = false; }, true);
+        root.addEventListener("focusin", event => {
+            if (!filterTabEntry || !event.target.matches(".subsubsub a[href]")) return;
+            if (event.relatedTarget instanceof Element && event.relatedTarget.matches(".subsubsub a[href]") && root.contains(event.relatedTarget)) return;
+            const selected = root.querySelector('.subsubsub a[aria-current="page"], .subsubsub a.current');
+            if (selected && selected !== event.target) selected.focus();
+        });
+        root.addEventListener("keydown", event => {
+            if (event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey) return;
+            const links = [...root.querySelectorAll(".subsubsub a[href]")]
+                .filter(link => link.getClientRects().length > 0);
+            const index = links.indexOf(event.target);
+            if (index < 0) return;
+            if (!event.shiftKey && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+                event.preventDefault();
+                links[(index + (event.key === "ArrowRight" ? 1 : -1) + links.length) % links.length].focus();
+            } else if (event.key === "Tab") {
+                if (!event.shiftKey) {
+                    if (search) { event.preventDefault(); search.focus(); }
+                    return;
+                }
+                const focusable = [...document.querySelectorAll('a[href], button, input, select, textarea, [tabindex]')]
+                    .filter(element => element.tabIndex >= 0 && !element.matches(':disabled, [inert], [inert] *') && element.getClientRects().length > 0);
+                const previous = focusable[focusable.indexOf(links[0]) - 1];
+                if (previous) { event.preventDefault(); previous.focus(); }
+            }
+        });
         document.addEventListener("keydown", event => {
             const target = event.target;
             const editing = target instanceof Element && (target.matches("input, textarea, select") || target.isContentEditable);
             const modifier = event.ctrlKey || event.metaKey;
-            if (event.key === "Escape") {
+            if (!event.isComposing && event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && event.key.toLowerCase() === "g") {
+                const pageInput = [...root.querySelectorAll('.tablenav .current-page')]
+                    .find(input => !input.disabled && input.getClientRects().length);
+                if (!pageInput) return;
+                event.preventDefault();
+                pageInput.scrollIntoView({ block: 'center', inline: 'nearest' });
+                pageInput.focus({ preventScroll: true });
+                pageInput.select();
+            } else if (event.key === "Escape") {
                 closePanel();
             } else if (event.key === "F1" || event.key === "F2") {
                 event.preventDefault();
@@ -358,8 +436,7 @@
                 if (event.key === "F3" && search?.value.trim()) search.form.requestSubmit();
                 else focusSearch();
             } else if (event.key === "F4") {
-                event.preventDefault();
-                window.location.href = pzCardList.settingsUrl;
+                // Navigation and the expanding frame are shared with Settings.
             } else if (modifier && event.key === ";" && target === search) {
                 event.preventDefault();
                 search.setRangeText(pzCardList.today, search.selectionStart, search.selectionEnd, "end");
@@ -368,9 +445,19 @@
                 event.preventDefault();
                 const checkbox = root.querySelector("thead .check-column input");
                 if (checkbox && !checkbox.checked) checkbox.click();
-            } else if (modifier && !editing && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
+            } else if (modifier && (!editing || target.matches('.wp-list-table input[type="checkbox"]')) && ["ArrowLeft", "ArrowRight"].includes(event.key)) {
                 const link = root.querySelector(`.tablenav.top a.${event.key === "ArrowLeft" ? "prev-page" : "next-page"}`);
-                if (link) { event.preventDefault(); window.location.href = link.href; }
+                if (link) {
+                    event.preventDefault();
+                    if (target.matches('.wp-list-table input[type="checkbox"]')) {
+                        const checks = [...root.querySelectorAll('.wp-list-table thead input[type="checkbox"], .wp-list-table tbody input[type="checkbox"]')]
+                            .filter(input => !input.disabled && input.getClientRects().length);
+                        try {
+                            sessionStorage.setItem(pageFocusKey, JSON.stringify({ url: link.href, index: checks.indexOf(target) }));
+                        } catch (error) { /* Keep pagination available without session storage. */ }
+                    }
+                    window.location.href = link.href;
+                }
             }
         });
         document.addEventListener("keydown", event => {
@@ -384,11 +471,24 @@
             }
             const keys = onCheckbox ? ["ArrowUp", "ArrowDown", "Home", "End", "PageUp", "PageDown"] : ["Home", "End", "PageUp", "PageDown"];
             if (!keys.includes(event.key) || (!onCheckbox && active !== document.body && active !== document.documentElement)) return;
-            const checks = [...root.querySelectorAll('.wp-list-table input[type="checkbox"]')].filter(input => !input.disabled && input.getClientRects().length);
+            const checks = [...root.querySelectorAll('.wp-list-table thead input[type="checkbox"], .wp-list-table tbody input[type="checkbox"]')].filter(input => !input.disabled && input.getClientRects().length);
             const index = Math.max(0, checks.indexOf(active));
             const next = event.key === "Home" ? checks[0] : event.key === "End" ? checks.at(-1)
                 : checks[Math.max(0, Math.min(checks.length - 1, index + ({ ArrowUp: -1, ArrowDown: 1, PageUp: -10, PageDown: onCheckbox ? 10 : 11 })[event.key]))];
-            if (next) { event.preventDefault(); next.focus(); }
+            if (next) {
+                event.preventDefault();
+                next.focus({ preventScroll: true });
+                const rect = (next.closest("tr") || next).getBoundingClientRect();
+                const visibleTop = Math.max(0, ...["wpadminbar", "pz-infobar"].map(id => {
+                    const bar = document.getElementById(id);
+                    return bar && bar.getClientRects().length ? bar.getBoundingClientRect().bottom : 0;
+                })) + 8;
+                if (rect.top < visibleTop) {
+                    window.scrollBy({ top: rect.top - visibleTop, behavior: "instant" });
+                } else if (rect.bottom > window.innerHeight - 8) {
+                    window.scrollBy({ top: Math.min(rect.bottom - window.innerHeight + 8, rect.top - visibleTop), behavior: "instant" });
+                }
+            }
         });
     });
 })(jQuery);

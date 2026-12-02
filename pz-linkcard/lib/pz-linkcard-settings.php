@@ -662,6 +662,7 @@
 		$changelog = file_get_contents($changelog_file);
 	}
 	if (false !== $changelog && $changelog !== '') {
+		$changelog	=	str_replace(array("\r\n", "\r" ), "\n", $changelog );	// 改行コードを統一
 		$changelog_pattern	=	'/^== Changelog ==\s*(?<entries>(?:^= [^=\r\n]+ =\s*(?:(?!^= [^=\r\n]+ =|^== ).*\R?)*){1,'.$changelog_limit.'})/m';
 		preg_match($changelog_pattern, $changelog, $m );
 		$changelog	=	$m['entries'] ?? '';
@@ -754,6 +755,7 @@
 			);
 			echo	wp_kses($html_plugin, $infobar_allowed_html );
 			echo	wp_kses($html_title, $settings_allowed_html );
+			echo '<hr class="wp-header-end">';
 			echo	wp_kses($html_standard_notice, $settings_allowed_html );
 			if	($html_notice ) {
 				echo	'<div class="pz-toast-container" role="status" aria-live="polite" style="display:none;">'.wp_kses($html_notice, $settings_allowed_html ).'</div>';
