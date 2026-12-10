@@ -3,9 +3,7 @@
 Plugin Name: Pz-LinkCard
 Plugin URI: http://popozure.info/pz-linkcard
 Description: リンクをカード形式で表示します。テキストだけのリンクにさようなら！
-Version: 2.6.7
-Requires at least: 6.2
-Requires PHP: 8.2
+Version: 2.6.8
 Author: Poporon
 Author URI: https://popozure.info/about
 Text Domain: pz-linkcard
@@ -17,6 +15,7 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 require_once __DIR__.'/lib/traits/pz-linkcard-widget.php';
 require_once __DIR__.'/lib/traits/pz-linkcard-cache.php';
 require_once __DIR__.'/lib/traits/pz-linkcard-options.php';
+require_once __DIR__.'/lib/traits/pz-linkcard-javascript.php';
 require_once __DIR__.'/lib/traits/pz-linkcard-get-html.php';
 require_once __DIR__.'/lib/traits/pz-linkcard-editor-block.php';
 require_once __DIR__.'/lib/traits/pz-linkcard-editor-visual.php';
@@ -26,11 +25,31 @@ class class_pz_linkcard {
 	use Pz_LinkCard_Widget;
 	use Pz_LinkCard_Cache;
 	use Pz_LinkCard_Options;
+	use Pz_LinkCard_JavaScript;
 	use Pz_LinkCard_Get_HTML;
 	use Pz_LinkCard_Editor_Block;
 	use Pz_LinkCard_Editor_Visual;
 
 	// 設定値
+	private const FONT_FAMILIES = array(
+		'system-ui' => 'system-ui, sans-serif',
+		'sans-serif' => 'sans-serif',
+		'serif' => 'serif',
+		'monospace' => 'monospace',
+		'Meiryo' => '"Meiryo", sans-serif',
+		'Yu Gothic' => '"Yu Gothic", sans-serif',
+		'Yu Mincho' => '"Yu Mincho", serif',
+		'Hiragino Sans' => '"Hiragino Sans", sans-serif',
+		'Hiragino Mincho ProN' => '"Hiragino Mincho ProN", serif',
+		'Noto Sans JP' => '"Noto Sans JP", sans-serif',
+		'Noto Serif JP' => '"Noto Serif JP", serif',
+		'Arial' => 'Arial, sans-serif',
+		'Verdana' => 'Verdana, sans-serif',
+		'Georgia' => 'Georgia, serif',
+		'Times New Roman' => '"Times New Roman", serif',
+		'Courier New' => '"Courier New", monospace',
+	);
+
 	private		const	DEFAULTS	=
 		array(
 			'debug-mode'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
@@ -40,6 +59,8 @@ class class_pz_linkcard {
 			'error-url'							=>	['type'	=>	'url',					'null'	=>	true,	'default'	=>	null,						],
 			'error-time'						=>	['type'	=>	'timestamp',			'null'	=>	true,	'default'	=>	null,						],
 
+			'font-family-custom' => ['type' => 'string', 'null' => true, 'default' => null, 'reset-format' => true],
+			'font-family' => ['type' => 'string', 'null' => true, 'default' => null, 'reset-format' => true],
 			'special-format'					=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true,	],
 
 			'margin-top'						=>	['type'	=>	'pixel',				'null'	=>	true,	'default'	=>	'16px',					'reset-format'	=>	true,	],
@@ -54,6 +75,7 @@ class class_pz_linkcard {
 			'width'								=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	500,					'reset-format'	=>	true,	],
 			'width-unit'						=>	['type'	=>	'unit',					'null'	=>	true,	'default'	=>	'px',					'reset-format'	=>	true,	],
 			'content-height'					=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	104,					'reset-format'	=>	true,	],
+			'flg-hide-partial-lines'			=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,						],
 			'card-right'						=>	['type'	=>	'pixel',				'null'	=>	true,	'default'	=>	'8px',					'reset-format'	=>	true,	],
 			'card-bottom'						=>	['type'	=>	'pixel',				'null'	=>	true,	'default'	=>	'8px',					'reset-format'	=>	true,	],
 			'margin-right'						=>	['type'	=>	'pixel',				'null'	=>	true,	'default'	=>	'16px',					'reset-format'	=>	true,	],
@@ -163,6 +185,7 @@ class class_pz_linkcard {
 			'cat-hover'							=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true,	],
 
 			'ex-target'							=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	2,						'reset-format'	=>	true,	],
+			'ex-info-scroll'					=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
 			'ex-info-type-1'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'i',					'reset-format'	=>	true,	],
 			'ex-info-type-2'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'n',					'reset-format'	=>	true,	],
 			'ex-info-type-3'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'a',					'reset-format'	=>	true,	],
@@ -285,6 +308,7 @@ class class_pz_linkcard {
 			'ex-thumbnail-shadow-inset'			=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true,	],
 
 			'in-target'							=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true,	],
+			'in-info-scroll'					=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
 			'in-info-type-1'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'i',					'reset-format'	=>	true,	],
 			'in-info-type-2'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'n',					'reset-format'	=>	true,	],
 			'in-info-type-3'					=>	['type'	=>	'card_info_item',		'null'	=>	false,	'default'	=>	'a',					'reset-format'	=>	true,	],
@@ -448,6 +472,7 @@ class class_pz_linkcard {
 			'class-pc'							=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,						],
 			'class-mobile'						=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,						],
 			'mce-priority'						=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
+			'flg-compress-js' => ['type' => 'flag', 'null' => true, 'default' => null],
 			'flg-compress'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,							],
 			'date-format-man'					=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	'Y\<\b\r\>m/d\<\b\r\>H:i',	],
 			'flg-inhibit'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,							],
@@ -633,6 +658,9 @@ class class_pz_linkcard {
 		define('PZLKC_DIR_STYLE',			PZLKC_DIR_UPLOAD.'style/' );					// CSSディレクトリのパス
 		define('PZLKC_URL_STYLE',			PZLKC_URL_UPLOAD.'style/' );					// CSSディレクトリのURL
 
+		define('PZLKC_DIR_JS', PZLKC_DIR_UPLOAD.'js/');
+		define('PZLKC_URL_JS', PZLKC_URL_UPLOAD.'js/');
+
 		define('PZLKC_DIR_CACHE',			PZLKC_DIR_UPLOAD.'cache/' );					// 画像キャッシュのパス
 		define('PZLKC_URL_CACHE',			PZLKC_URL_UPLOAD.'cache/' );					// 画像キャッシュのURL
 
@@ -726,6 +754,7 @@ class class_pz_linkcard {
 
 		// 管理バーは管理画面・サイト表示の両方で登録
 		add_action('wp_before_admin_bar_render', array($this, 'action_wp_before_admin_bar_render' ), 11 );
+		add_filter('script_loader_src', [$this, 'filter_javascript_src'], 10, 2);
 
 		// 管理画面のとき
 		if	(is_admin() ) {
@@ -968,12 +997,33 @@ class class_pz_linkcard {
 					$result	=	$this->pz_SaveOptions();
 				}
 			}
-			$tag		=	'<div class="linkcard"><a id="lkc-error" class="lkc-error" style="display:block;scroll-margin-top:33vh;"></a><div class="lkc-internal-wrap lkc-unlink"><div class="lkc-info">'.self::PLUGIN_NAME.'</div><div class="lkc-excerpt">'.__('-', 'pz-linkcard' ).' '.__('Incorrect URL specification.', 'pz-linkcard' ).'<br>'.__('-', 'pz-linkcard' ).' '.__('URL', 'pz-linkcard' ).'='.esc_url($url_org ).'</div></div></div>';
+			$error_content = '<div style="font-size:18px;font-weight:bold;">'.esc_html__('The URL specification is incorrect.', 'pz-linkcard').'</div>';
+			if (is_user_logged_in() && current_user_can('manage_options')) {
+				$error_content .= '<div style="font-size:12px;">'.esc_html__('The specified URL is incorrect. Please correct it.', 'pz-linkcard').'</div>';
+				$display_url = rawurldecode(html_entity_decode($url_org, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+				$error_content .= '<div style="font-size:12px;overflow-wrap:anywhere;">URL='.esc_html($display_url).'</div>';
+				$parameter_names = array();
+				foreach ((array) $atts as $name => $value) {
+					if (is_string($name) && !in_array(strtolower($name), array('url', 'href', 'uri', 'ur1'), true)) {
+						$parameter_names[] = strtoupper($name);
+					}
+				}
+				if ($parameter_names) {
+					$error_content .= '<div style="font-size:12px;">'.sprintf(/* translators: Comma-separated parameter names. */ esc_html__('* %s are specified.', 'pz-linkcard'), esc_html(implode(', ', $parameter_names))).'</div>';
+				}
+			}
+			$error_border_color = $this->options['unlink-border-color'] ?? null;
+			$error_border_style = $error_border_color !== null ? ' style="border-color:'.esc_attr($error_border_color).' !important;"' : '';
+			$error_quickmenu = '';
+			if (!empty($this->options['flg-quickmenu']) && is_user_logged_in() && current_user_can('manage_options')) {
+				$error_quickmenu = '<span class="pz-lkc-quickmenu-indicator dashicons dashicons-ellipsis" aria-hidden="true"></span>';
+			}
+			$tag = '<div class="linkcard" data-pz-lkc-url-error="1"><a id="lkc-error" class="lkc-error" style="display:block;scroll-margin-top:33vh;"></a><div class="lkc-internal-wrap"'.$error_border_style.'><div class="lkc-card"><div class="lkc-content" style="height:auto !important;min-height:0 !important;">'.$error_content.'</div><div class="clear"></div></div></div>'.$error_quickmenu.'</div>';
 			return			PHP_EOL.$tag.PHP_EOL;
 		}
 
 		// URLパラメータに編集後のURLを返す
-		$atts['url']	=	$url;
+		$atts['url']		=	$url;
 
 		// titleパラメータが無かったらNULLにする
 		if	(!isset($atts['title'] ) ) {
@@ -1025,7 +1075,7 @@ class class_pz_linkcard {
 
 	// キャッシュやリンク先からリンクカードの表示データを作成
 	private function pz_GetLinkCard($atts ) {
-		if (empty($this->options['debug-mode']) || !is_user_logged_in()) {
+		if (empty($this->options['admin-mode']) || !is_user_logged_in()) {
 			return $this->pz_BuildLinkCard($atts);
 		}
 		$started = function_exists('hrtime') ? hrtime(true) / 1000000000 : microtime(true);
@@ -1034,8 +1084,11 @@ class class_pz_linkcard {
 
 		$finished = function_exists('hrtime') ? hrtime(true) / 1000000000 : microtime(true);
 		if (!$html) return $html;
-		$elapsed = sprintf(__('%s sec.', 'pz-linkcard'), number_format($finished - $started, 4, '.', ''));
-		return '<div class="pz-linkcard-timed" style="display:flex;align-items:center;gap:8px;max-width:100%;"><div style="flex:1;min-width:0;">'.$html.'</div><span class="pz-linkcard-elapsed" style="flex:none;white-space:nowrap;font-size:12px;">'.esc_html($elapsed).'</span></div>';
+		$elapsed = sprintf(/* translators: Elapsed time in seconds, possibly wrapped in HTML. */ esc_html__('%s sec.', 'pz-linkcard'), '<span class="pz-monospace">'.esc_html(number_format($finished - $started, 4, '.', '')).'</span>');
+		$timer = '<span class="pz-linkcard-elapsed" style="position:absolute;left:100%;top:50%;transform:translateY(-50%);margin-left:8px;white-space:nowrap;font-size:12px;line-height:normal;">'.$elapsed.'</span>';
+		return preg_replace_callback('/<div class="lkc-(?:external|internal)-wrap\b[^"]*"[^>]*>/', static function($match) use ($timer) {
+			return $match[0].$timer;
+		}, $html, 1);
 	}
 
 	private function pz_BuildLinkCard($atts) {
@@ -1708,9 +1761,13 @@ $url_info = $this->Pz_GetURLInfo($url );
 			return	null;
 		}
 
+		// Prefer a real local post over the URL-prefix check once rewrite rules are available.
+		global $wp_rewrite;
+		$resolved_post_id = is_object($wp_rewrite) ? (int) $this->pz_ResolveInternalPostID($url) : 0;
+		$has_internal_post = $resolved_post_id > 0 && get_post($resolved_post_id) !== null;
 		// 内部リンク判定
 		$domain_url			=	$this->home_url;									// ドメインURL
-		if	(mb_substr($url, 0, mb_strlen($domain_url ) ) == $domain_url ) {
+		if	($has_internal_post || mb_substr($url, 0, mb_strlen($domain_url ) ) == $domain_url ) {
 			$is_external	=	false;
 			$is_internal	=	true;		// 内部リンク
 			$url_m			=	wp_parse_url($domain_url );							// URLパース（ドメイン名などを抽出）
@@ -1727,7 +1784,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 		}
 
 		// サブディレクトリ型マルチサイト対応（内部リンク判定の場合のみ）
-		if	($is_internal && function_exists('is_multisite' ) && is_multisite() && function_exists('is_subdomain_install' ) && !is_subdomain_install() && function_exists('is_main_site' ) && is_main_site() ) {
+		if	(!$has_internal_post && $is_internal && function_exists('is_multisite' ) && is_multisite() && function_exists('is_subdomain_install' ) && !is_subdomain_install() && function_exists('is_main_site' ) && is_main_site() ) {
 			$blog_myid		=	get_current_blog_id();
 			$blog_id		=	0;
 			for ($i = 1; $i <= 1000; $i++ ) {
@@ -2134,7 +2191,8 @@ $url_info = $this->Pz_GetURLInfo($url );
 	}
 
 	// スタイルシート生成
-	private	function	pz_SetStyle($filename = 'style' ) {
+	private	function	pz_SetStyle($filename = 'style', &$compressed_count = null ) {
+		$compressed_count = 0;
 
 		$result		=	0;
 		require_once('lib/pz-linkcard-style.php' );
@@ -2195,7 +2253,6 @@ $url_info = $this->Pz_GetURLInfo($url );
 				$error->getFile(),
 				$error->getLine()
 			);
-			error_log($diagnostic);
 			if (function_exists('set_transient')) {
 				set_transient('pz_lkc_activation_error', $diagnostic, HOUR_IN_SECONDS);
 			}
@@ -2221,6 +2278,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 		// 管理画面用フィルター
 		add_filter		('plugin_action_links_'.$this->plugin_basename,	array($this, 'filter_plugin_action_links' ),		10, 1 );		// プラグイン画面
 		add_filter		('mce_external_plugins',						array($this, 'filter_mce_external_plugins' ),		$this->options['mce-priority'], 1 );	// ビジュアルエディタ用ボタン
+		add_filter('mce_external_languages', [$this, 'filter_mce_external_languages']);
 		add_filter		('mce_buttons',									array($this, 'filter_mce_buttons' ),				$this->options['mce-priority'], 1 );	// ビジュアルエディタ用ボタン
 
 		// 管理画面用アクション（実行順）
@@ -2323,7 +2381,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 	public	function	page_cacheman() {
 
 		if	(!current_user_can('manage_options' ) ) {
-			wp_die(__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
+			wp_die(esc_html__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
 		}
 
 		require_once('lib/pz-linkcard-cacheman.php' );
@@ -2333,7 +2391,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 	public	function	page_settings() {
 
 		if	(!current_user_can('manage_options' ) ) {
-			wp_die(__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
+			wp_die(esc_html__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
 		}
 
 		require_once('lib/pz-linkcard-settings.php' );
@@ -2356,7 +2414,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 	function action_export_file() {
 
 		if	(!current_user_can('manage_options' ) ) {
-			wp_die(__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
+			wp_die(esc_html__('Sorry, you are not allowed to access this page.', 'pz-linkcard' ) );
 		}
 
 		require_once('lib/pz-linkcard-file-export.php' );
@@ -2364,6 +2422,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 
 	// 管理画面のスタイルシート、スクリプト設定
 	public	function	action_admin_enqueue_scripts($hook ) {
+		$this->enqueue_quicktags_button($hook);
 
 		if	('index.php' === $hook && current_user_can('manage_options' ) ) {
 			$widget_css_version = PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'css/admin_widget.css' );
@@ -2384,11 +2443,16 @@ $url_info = $this->Pz_GetURLInfo($url );
 			wp_enqueue_script('pz-linkcard-screen-panels', $this->plugin_dir_url.'js/admin-screen-panels.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/admin-screen-panels.js'), false);
 			wp_localize_script('pz-linkcard-screen-panels', 'pzLinkCardScreenPanels', array('close' => __('Close', 'pz-linkcard'), 'options' => __('Screen Options', 'pz-linkcard'), 'help' => __('Help', 'pz-linkcard')));
 		}
+		if ($hook === 'tools_page_pz-linkcard-cacheman') {
+			wp_enqueue_style('pz-linkcard-lightbox', $this->plugin_dir_url.'css/lightbox.css', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'css/lightbox.css'));
+			wp_enqueue_script('pz-linkcard-lightbox', $this->plugin_dir_url.'js/pz-linkcard-lightbox.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/pz-linkcard-lightbox.js'), true);
+			wp_localize_script('pz-linkcard-lightbox', 'pzCardLightbox', array('close' => __('Close', 'pz-linkcard'), 'imageLabel' => __('Image', 'pz-linkcard')));
+		}
 		if ($hook === 'tools_page_pz-linkcard-cacheman' && !$this->is_cacheman_detail_request()) {
 			wp_enqueue_style('pz-linkcard-cacheman-css', $this->plugin_dir_url.'css/cacheman.css', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'css/cacheman.css'));
 			wp_enqueue_script('pz-linkcard-cacheman-scroll', $this->plugin_dir_url.'js/cacheman-scroll.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/cacheman-scroll.js'), false);
 			wp_enqueue_script('pz-linkcard-cacheman-ui', $this->plugin_dir_url.'js/cacheman.js', array('jquery', 'common'), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/cacheman.js'), true);
-			wp_localize_script('pz-linkcard-cacheman-ui', 'pzCardList', array('settingsUrl' => $this->settings_url, 'today' => current_time('Y-m-d'), 'pageChoices' => $this->pz_GetCachemanPerPageChoices(), 'ajaxUrl' => admin_url('admin-ajax.php'), 'pendingNonce' => wp_create_nonce('pz_lkc_cacheman_pending'), 'retrieving' => __('Retrieving...', 'pz-linkcard'), 'queueFailed' => __('Failed to queue article content retrieval.', 'pz-linkcard'), 'emptyMessage' => __('Nothing is selected.', 'pz-linkcard'), 'manyMessage' => __('11 or more items are selected. This may take some time. Do you want to proceed?', 'pz-linkcard'), 'selectedItem' => __('%s item selected', 'pz-linkcard'), 'selectedItems' => __('%s items selected', 'pz-linkcard')));
+			wp_localize_script('pz-linkcard-cacheman-ui', 'pzCardList', array('settingsUrl' => $this->settings_url, 'today' => current_time('Y-m-d'), 'pageChoices' => $this->pz_GetCachemanPerPageChoices(), 'ajaxUrl' => admin_url('admin-ajax.php'), 'pendingNonce' => wp_create_nonce('pz_lkc_cacheman_pending'), 'retrieving' => __('Retrieving...', 'pz-linkcard'), 'queueFailed' => __('Failed to queue article content retrieval.', 'pz-linkcard'), 'emptyMessage' => __('Nothing is selected.', 'pz-linkcard'), 'manyMessage' => __('11 or more items are selected. This may take some time. Do you want to proceed?', 'pz-linkcard'), 'selectedItem' => /* translators: Formatted count of the items or units named in this message. */ __('%s item selected', 'pz-linkcard'), 'selectedItems' => /* translators: Formatted count of the items or units named in this message. */ __('%s items selected', 'pz-linkcard')));
 			return;
 		}
 
@@ -2412,8 +2476,8 @@ $url_info = $this->Pz_GetURLInfo($url );
 			'ajaxUrl'		=>	admin_url('admin-ajax.php' ),
 			'settingsUrl'	=>	$this->settings_url,
 			'cachemanUrl'	=>	$this->cacheman_url,
-			'selectedItem'	=>	__('%s item selected', 'pz-linkcard' ),
-			'selectedItems'	=>	__('%s items selected', 'pz-linkcard' ),
+			'selectedItem'	=>	/* translators: Formatted count of the items or units named in this message. */ __('%s item selected', 'pz-linkcard' ),
+			'selectedItems'	=>	/* translators: Formatted count of the items or units named in this message. */ __('%s items selected', 'pz-linkcard' ),
 			'noticeNonce'	=>	wp_create_nonce('pz_lkc_clear_error_mode' ),
 			'cachemanColumnsNonce'	=>	wp_create_nonce('pz_lkc_cacheman_columns' ),
 			'findUsedPostsNonce'	=>	wp_create_nonce('pz_lkc_find_used_posts' ),
@@ -2458,11 +2522,17 @@ $url_info = $this->Pz_GetURLInfo($url );
 			$preview_yesterday	=	$preview_today->modify('-1 day' );
 			wp_enqueue_script	('pz-linkcard-admin-tabs',		plugins_url('js/admin-tabs.js', __FILE__ ),	array(),	$admin_tabs_version, true );
 			wp_enqueue_script	('pz-linkcard-admin-search',	plugins_url('js/admin-search.js', __FILE__ ), array('pz-linkcard-admin-js' ), $admin_search_version, true );
+			wp_enqueue_script('pz-linkcard-category-scroll', $this->plugin_dir_url.'js/pz-linkcard-category-scroll.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/pz-linkcard-category-scroll.js'), true);
 			wp_enqueue_script	('pz-linkcard-preview',			plugins_url('js/pz-linkcard-preview.js', __FILE__ ),	array(),	$preview_js_version, true );
 			wp_enqueue_script('pz-linkcard-browser-window', $this->plugin_dir_url.'js/browser-window.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/browser-window.js' ), true );
 			$this->enqueue_star_field_script(true );
 			$this->enqueue_snowfall_script(true );
 			$this->enqueue_sakura_petals_script(true );
+			$this->enqueue_particles_script(true );
+			$this->enqueue_ripples_script(true );
+			$this->enqueue_hologram_script(true );
+			$this->enqueue_card_effects_script(true );
+			$this->enqueue_decorative_effects_script(true );
 			$this->enqueue_pointer_tracking_script(true );
 			wp_localize_script	('pz-linkcard-preview',			'pzLinkCardPreview',	array(
 					'ajaxUrl'		=>	admin_url('admin-ajax.php' ),
@@ -2479,8 +2549,8 @@ $url_info = $this->Pz_GetURLInfo($url );
 						'windowPreview'			=>	__('Window preview', 'pz-linkcard' ),
 						'referenced'			=>	__('Referenced', 'pz-linkcard' ),
 						'youMayAlsoLike'		=>	__('You may also like', 'pz-linkcard' ),
-						'qiitaLikes'			=>	sprintf(__('%d likes', 'pz-linkcard' ), 1234 ),
-						'qiitaStocks'			=>	sprintf(__('%d stocks', 'pz-linkcard' ), 1234 ),
+						'qiitaLikes'			=>	sprintf(/* translators: Formatted count of the items or units named in this message. */ __('%d likes', 'pz-linkcard' ), 1234 ),
+						'qiitaStocks'			=>	sprintf(/* translators: Formatted count of the items or units named in this message. */ __('%d stocks', 'pz-linkcard' ), 1234 ),
 						'previewPostDate'		=>	wp_date(PZLKC_DATE_FORMAT, $preview_yesterday->getTimestamp(), wp_timezone() ),
 						'previewModifiedDate'	=>	wp_date(PZLKC_DATE_FORMAT, $preview_today->getTimestamp(), wp_timezone() ),
 					),
@@ -2514,13 +2584,13 @@ $url_info = $this->Pz_GetURLInfo($url );
 			'pz-linkcard-excerpt-fit',
 			plugin_dir_url(__FILE__).'js/excerpt-fit.js',
 			array(),
-			PZLKC_PLUGIN_VERSION,
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/excerpt-fit.js'),
 			true
 		);
 	}
 
 	private function enqueue_star_field_script($preview = false ) {
-		if (!$preview && !in_array($this->options['special-format'] ?? '', array('falling-stars', 'falling-hearts' ), true ) ) {
+		if (!$preview && !in_array($this->options['special-format'] ?? '', array('falling-stars', 'rising-hearts' ), true ) ) {
 			return;
 		}
 		wp_enqueue_script(
@@ -2565,8 +2635,78 @@ $url_info = $this->Pz_GetURLInfo($url );
 		);
 	}
 
+	private function enqueue_decorative_effects_script($preview = false ) {
+		if (!$preview && !in_array($this->options['special-format'] ?? '', array('border-light', 'ink', 'ink2', 'cat', 'radar', 'mist', 'snow-crystals', 'trail', 'fireflies', 'neon-circuit', 'spotlight', 'confetti', 'rainy-window', 'rainy-window2', 'trianglify', 'star-road'), true) ) {
+			return;
+		}
+		$script_path = $this->plugin_dir_path.'js/decorative-effects.js';
+		wp_enqueue_script(
+			'pz-linkcard-decorative-effects',
+			$this->plugin_dir_url.'js/decorative-effects.js',
+			array(),
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($script_path),
+			true
+		);
+	}
+
+	private function enqueue_card_effects_script($preview = false ) {
+		if (!$preview && !in_array($this->options['special-format'] ?? '', array('bubbles', 'bubbles2', 'shooting-stars'), true) ) {
+			return;
+		}
+		$script_path = $this->plugin_dir_path.'js/card-effects.js';
+		wp_enqueue_script(
+			'pz-linkcard-card-effects',
+			$this->plugin_dir_url.'js/card-effects.js',
+			array(),
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($script_path),
+			true
+		);
+	}
+
+	private function enqueue_hologram_script($preview = false ) {
+		if (!$preview && ($this->options['special-format'] ?? '') !== 'hologram' ) {
+			return;
+		}
+		$script_path = $this->plugin_dir_path.'js/hologram.js';
+		wp_enqueue_script(
+			'pz-linkcard-hologram',
+			$this->plugin_dir_url.'js/hologram.js',
+			array(),
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($script_path),
+			true
+		);
+	}
+
+	private function enqueue_ripples_script($preview = false ) {
+		if (!$preview && ($this->options['special-format'] ?? '') !== 'ripples' ) {
+			return;
+		}
+		$script_path = $this->plugin_dir_path.'js/ripples.js';
+		wp_enqueue_script(
+			'pz-linkcard-ripples',
+			$this->plugin_dir_url.'js/ripples.js',
+			array(),
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($script_path),
+			true
+		);
+	}
+
+	private function enqueue_particles_script($preview = false ) {
+		if (!$preview && ($this->options['special-format'] ?? '') !== 'particles' ) {
+			return;
+		}
+		$script_path = $this->plugin_dir_path.'js/particles.js';
+		wp_enqueue_script(
+			'pz-linkcard-particles',
+			$this->plugin_dir_url.'js/particles.js',
+			array(),
+			PZLKC_PLUGIN_VERSION.'.'.filemtime($script_path),
+			true
+		);
+	}
+
 	private function enqueue_sakura_petals_script($preview = false ) {
-		if (!$preview && ($this->options['special-format'] ?? '') !== 'falling-sakura' ) {
+		if (!$preview && !in_array($this->options['special-format'] ?? '', array('falling-sakura', 'sakura-blizzard'), true) ) {
 			return;
 		}
 		$script_path = $this->plugin_dir_path.'js/sakura-petals.js';
@@ -2609,23 +2749,34 @@ $url_info = $this->Pz_GetURLInfo($url );
 		if (!empty($this->options['flg-unlink'])) {
 			wp_add_inline_style('pz-linkcard-css', '.linkcard .lkc-http-error,.linkcard .lkc-http-error a.lkc-link{cursor:not-allowed!important}');
 			$error_link_script = 'js/pz-linkcard-error-link.js';
-			wp_enqueue_script('pz-lkc-error-link', $this->plugin_dir_url.$error_link_script, array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.$error_link_script), true);
+			wp_enqueue_script('pz-linkcard-error-link', $this->plugin_dir_url.$error_link_script, array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.$error_link_script), true);
 		}
 		$this->enqueue_excerpt_fit_script();
-		wp_add_inline_style('pz-linkcard-css', '.lkc-date.lkc-date-right{box-sizing:border-box;max-width:100%;min-width:0;text-align:right}.lkc-info>.lkc-date-right{flex:0 0 auto;margin-right:0}.lkc-info:has(>.lkc-date-right)>:not(.lkc-date-right){min-width:0;flex-shrink:1}');
+		wp_add_inline_style('pz-linkcard-css', '.lkc-date.lkc-date-right{box-sizing:border-box;max-width:100%;min-width:0;text-align:right}.lkc-info>.lkc-date-right{flex:0 0 auto;margin-right:0}.lkc-info{flex-wrap:nowrap;min-width:0;overflow:hidden}.lkc-info>.lkc-info-items{display:flex;align-items:center;flex:1 1 auto;min-width:0;margin:0;overflow:hidden;white-space:nowrap}.lkc-info>.lkc-info-items.lkc-info-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab}.lkc-info-items::-webkit-scrollbar{display:none}.lkc-info-items.pz-category-dragging{cursor:grabbing;user-select:none}.lkc-info-items>*{flex:0 0 auto}');
 		if (($this->options['special-format'] ?? '') === 'browser') wp_enqueue_script('pz-linkcard-browser-window', $this->plugin_dir_url.'js/browser-window.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/browser-window.js' ), true );
+		$full_card_script = 'js/pz-linkcard-full-card.js';
+		wp_enqueue_script('pz-linkcard-full-card', $this->plugin_dir_url.$full_card_script, array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.$full_card_script), true);
+		wp_add_inline_style('pz-linkcard-css', '.lkc-external-wrap:has(a[data-pz-full-card-link]),.lkc-internal-wrap:has(a[data-pz-full-card-link]){cursor:pointer}.lkc-external-wrap > a[data-pz-full-card-link], .lkc-internal-wrap > a[data-pz-full-card-link] { display: flow-root; }');
 		$category_scroll_path = $this->plugin_dir_path.'js/pz-linkcard-category-scroll.js';
 		wp_enqueue_script('pz-linkcard-category-scroll', $this->plugin_dir_url.'js/pz-linkcard-category-scroll.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($category_scroll_path), true);
 		wp_add_inline_style('pz-linkcard-css', '.lkc-cat-list{min-width:0;overflow-x:auto;overflow-y:hidden;box-sizing:border-box;scrollbar-width:none;cursor:grab}.lkc-cat-list::-webkit-scrollbar{display:none}.lkc-cat-list.pz-category-dragging{cursor:grabbing;user-select:none}');
-		wp_add_inline_style('pz-linkcard-css', '.lkc-share>object{display:contents}');
+		wp_add_inline_style('pz-linkcard-css', '.lkc-share>object{display:inline-flex}');
+		if (!empty($this->options['admin-mode']) && is_user_logged_in()) {
+			wp_add_inline_style('pz-linkcard-css', ".pz-linkcard-elapsed .pz-monospace{font-family:Consolas,'Yu Gothic','Osaka-Mono','Noto Sans JP',Menlo,'Courier New',monospace}");
+		}
 		$this->enqueue_star_field_script();
 		$this->enqueue_snowfall_script();
 		$this->enqueue_sakura_petals_script();
+		$this->enqueue_particles_script();
+		$this->enqueue_ripples_script();
+		$this->enqueue_hologram_script();
+		$this->enqueue_card_effects_script();
+		$this->enqueue_decorative_effects_script();
 		$this->enqueue_pointer_tracking_script();
 		$this->enqueue_ajax_get_script();
 		if	(!empty($this->options['flg-quickmenu'] ) && is_user_logged_in() && current_user_can('manage_options' ) ) {
 			$quickmenu_script	=	'pz-linkcard-quickmenu';
-			wp_add_inline_style('pz-linkcard-css', '.linkcard[data-lkc-id]{position:relative}.pz-lkc-quickmenu-indicator{position:absolute;top:8px;right:8px;z-index:2;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.78);color:#2271b1;font-size:20px;line-height:20px;text-align:center;opacity:0;cursor:context-menu;pointer-events:auto;transition:opacity .15s ease}.linkcard[data-lkc-id]:hover .pz-lkc-quickmenu-indicator,.linkcard[data-lkc-id]:focus-within .pz-lkc-quickmenu-indicator{opacity:1}' );
+			wp_add_inline_style('pz-linkcard-css', '.linkcard[data-lkc-id],.linkcard[data-pz-lkc-url-error]{position:relative}.pz-lkc-quickmenu-indicator{position:absolute;top:8px;right:8px;z-index:2;width:20px;height:20px;border-radius:50%;background:rgba(255,255,255,.78);color:#2271b1;font-size:20px;line-height:20px;text-align:center;opacity:0;cursor:context-menu;pointer-events:auto;transition:opacity .15s ease}.linkcard[data-lkc-id]:hover .pz-lkc-quickmenu-indicator,.linkcard[data-lkc-id]:focus-within .pz-lkc-quickmenu-indicator,.linkcard[data-pz-lkc-url-error]:hover .pz-lkc-quickmenu-indicator,.linkcard[data-pz-lkc-url-error]:focus-within .pz-lkc-quickmenu-indicator{opacity:1}' );
 			$quickmenu_path		=	$this->plugin_dir_path.'js/pz-linkcard-quickmenu.js';
 			wp_enqueue_style	('dashicons' );
 			wp_enqueue_script	(
@@ -2715,7 +2866,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 		$activation_error = get_transient('pz_lkc_activation_error');
 		if ($activation_error) {
 			delete_transient('pz_lkc_activation_error');
-			echo '<div class="notice notice-error"><p><strong>'.esc_html(self::PLUGIN_NAME).': '.__('Activation error', 'pz-linkcard').'</strong><br><code>'.esc_html($activation_error).'</code></p></div>';
+			echo '<div class="notice notice-error"><p><strong>'.esc_html(self::PLUGIN_NAME).': '.esc_html__('Activation error', 'pz-linkcard').'</strong><br><code>'.esc_html($activation_error).'</code></p></div>';
 		}
 
 		$dbdelta_error	=	$GLOBALS['pz_lkc_dbdelta_error'] ?? '';
