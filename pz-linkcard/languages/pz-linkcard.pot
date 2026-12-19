@@ -4438,3 +4438,39 @@ msgstr ""
 #: lib/pz-linkcard-settings-basic.php
 msgid "Cherry Blossom Blizzard"
 msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Corkboard"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Blackboard"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Whiteboard"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Wrap Lines"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Do Not Wrap"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Wrap at Right Edge"
+msgstr ""
+
+#: lib/traits/pz-linkcard-get-html.php
+msgid "Minimize"
+msgstr ""
+
+#: lib/traits/pz-linkcard-get-html.php
+msgid "Maximize"
+msgstr ""
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Windows 11"
+msgstr ""

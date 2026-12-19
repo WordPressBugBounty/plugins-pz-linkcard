@@ -3,7 +3,7 @@
 Plugin Name: Pz-LinkCard
 Plugin URI: http://popozure.info/pz-linkcard
 Description: リンクをカード形式で表示します。テキストだけのリンクにさようなら！
-Version: 2.6.8
+Version: 2.6.9
 Author: Poporon
 Author URI: https://popozure.info/about
 Text Domain: pz-linkcard
@@ -59,8 +59,8 @@ class class_pz_linkcard {
 			'error-url'							=>	['type'	=>	'url',					'null'	=>	true,	'default'	=>	null,						],
 			'error-time'						=>	['type'	=>	'timestamp',			'null'	=>	true,	'default'	=>	null,						],
 
-			'font-family-custom' => ['type' => 'string', 'null' => true, 'default' => null, 'reset-format' => true],
-			'font-family' => ['type' => 'string', 'null' => true, 'default' => null, 'reset-format' => true],
+			'font-family-custom'				=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true	],
+			'font-family'						=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true	],
 			'special-format'					=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,					'reset-format'	=>	true,	],
 
 			'margin-top'						=>	['type'	=>	'pixel',				'null'	=>	true,	'default'	=>	'16px',					'reset-format'	=>	true,	],
@@ -468,11 +468,11 @@ class class_pz_linkcard {
 			'multi-count'						=>	['type'	=>	'numeric',				'null'	=>	false,	'default'	=>	0,							],
 
 			'trail-slash'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,							],
-			'title-remove-site-name'		=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
+			'title-remove-site-name'			=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
 			'class-pc'							=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,						],
 			'class-mobile'						=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	null,						],
 			'mce-priority'						=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
-			'flg-compress-js' => ['type' => 'flag', 'null' => true, 'default' => null],
+			'flg-compress-js'					=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null						],
 			'flg-compress'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,							],
 			'date-format-man'					=>	['type'	=>	'string',				'null'	=>	true,	'default'	=>	'Y\<\b\r\>m/d\<\b\r\>H:i',	],
 			'flg-inhibit'						=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	1,							],
@@ -493,7 +493,7 @@ class class_pz_linkcard {
 			'preview-docked-height'				=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
 			'preview-last-bottom-docked-height'	=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
 			'preview-right-docked-width'		=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
-			'preview-left-docked-width'		=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
+			'preview-left-docked-width'			=>	['type'	=>	'numeric',				'null'	=>	true,	'default'	=>	null,						],
 
 
 			'preview-two-cards'					=>	['type'	=>	'flag',					'null'	=>	true,	'default'	=>	null,						],
@@ -515,7 +515,7 @@ class class_pz_linkcard {
 			'sns-period-num'					=>	['type'	=>	'numeric',				'null'	=>	false,	'default'	=>	5,							],
 			'alive-period'						=>	['type'	=>	'schedule',				'null'	=>	false,	'default'	=>	'daily',					],
 			'alive-period-num'					=>	['type'	=>	'numeric',				'null'	=>	false,	'default'	=>	5,							],
-			'get-timing' => ['type' => 'string', 'null' => false, 'default' => 'background'],
+			'get-timing'						=>	['type'	=>	'string',				'null'	=>	false,	'default'	=>	'background'				],
 			'get-period-num'					=>	['type' =>	'numeric',				'null'	=>	false,	'default'	=>	50,							],
 			'cron-site-interval'				=>	['type'	=>	'numeric',				'null'	=>	false,	'default'	=>	30,							],
 			'click-cleanup-hour'				=>	['type' =>	'numeric',				'null'	=>	false,	'default'	=>	4,							],
@@ -1753,6 +1753,22 @@ $url_info = $this->Pz_GetURLInfo($url );
 		return	require('lib/pz-linkcard-get-remote.php' );
 	}
 
+	// Match the URL authority and a complete site-path segment, never a hostname prefix.
+	private function pz_URLMatchesSite($url, $site_url) {
+		$target = wp_parse_url($url);
+		$site = wp_parse_url($site_url);
+		if (!is_array($target) || !is_array($site) || empty($target['host']) || empty($site['host'])
+			|| isset($target['user']) || isset($target['pass'])) return false;
+		$scheme = strtolower($target['scheme'] ?? '');
+		$site_scheme = strtolower($site['scheme'] ?? '');
+		if (!in_array($scheme, array('http', 'https'), true) || $scheme !== $site_scheme
+			|| strtolower($target['host']) !== strtolower($site['host'])
+			|| ($target['port'] ?? ($scheme === 'https' ? 443 : 80)) !== ($site['port'] ?? ($site_scheme === 'https' ? 443 : 80))) return false;
+		$path = $target['path'] ?? '/';
+		$base_path = rtrim($site['path'] ?? '', '/');
+		return $base_path === '' || $path === $base_path || strpos($path, $base_path.'/') === 0;
+	}
+
 	// 内部サイト・外部サイトの判断
 	private	function	pz_GetURLInfo($url ) {
 
@@ -1767,7 +1783,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 		$has_internal_post = $resolved_post_id > 0 && get_post($resolved_post_id) !== null;
 		// 内部リンク判定
 		$domain_url			=	$this->home_url;									// ドメインURL
-		if	($has_internal_post || mb_substr($url, 0, mb_strlen($domain_url ) ) == $domain_url ) {
+		if	($has_internal_post || $this->pz_URLMatchesSite($url, $domain_url)) {
 			$is_external	=	false;
 			$is_internal	=	true;		// 内部リンク
 			$url_m			=	wp_parse_url($domain_url );							// URLパース（ドメイン名などを抽出）
@@ -1793,7 +1809,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 					break;
 				}
 				if	($i <> $blog_myid ) {
-					if (mb_substr($url, 0, mb_strlen($blog_url ) ) == $blog_url ) {
+					if ($this->pz_URLMatchesSite($url, $blog_url)) {
 						$domain_url		=	$blog_url;
 						$domain			=	preg_replace('/.*\/\/(.*)/', '$1', $blog_url );
 						$is_external	=	true;		// 外部リンク
@@ -2201,20 +2217,34 @@ $url_info = $this->Pz_GetURLInfo($url );
 
 	// スタイルシート圧縮
 	private	function	pz_CompressCSS($style ) {
+		$original_style = $style;
+		// Keep long SVG data URLs and escaped strings out of the compression regexes.
+		$string_pattern = <<<'REGEX'
+~"[^"\\]*+(?:\\.[^"\\]*+)*+"|'[^'\\]*+(?:\\.[^'\\]*+)*+'~s
+REGEX;
+		$strings = array();
+		$prefix = 'PZLKCSTRING'.hash('sha256', $style).'TOKEN';
+		$style = preg_replace_callback($string_pattern, static function($match) use (&$strings, $prefix) {
+			$token = $prefix.count($strings).'END';
+			$strings[$token] = $match[0];
+			return $token;
+		}, $style);
+		if ($style === null) return $original_style;
 
 		// 参考：https://shimotsuki.wwwxyz.jp/20200930-650
 		$replaces	=	[];
 		//$replaces['/@charset [^;]+;/' ] = '';
-		$replaces['/([\s:]url\()[\"\']([^\"\']+)[\"\'](\)[\s;}])/' ] = '${1}${2}${3}';
 		$replaces['/(\/\*(?=[!]).*?\*\/|\"(?:(?!(?<!\\\)\").)*\"|\'(?:(?!(?<!\\\)\').)*\')|\s+/' ] = '${1} ';
 		$replaces['/(\/\*(?=[!]).*?\*\/|\"(?:(?!(?<!\\\)\").)*\"|\'(?:(?!(?<!\\\)\').)*\')|\/\*.*?\*\/|\s+([:])\s+|\s+([)])|([(:])\s+/s' ] = '${1}${2}${3}${4}';
 		$replaces['/\s*(\/\*(?=[!]).*?\*\/|\"(?:(?!(?<!\\\)\").)*\"|\'(?:(?!(?<!\\\)\').)*\'|[ :]calc\([^;}]+\)[ ;}]|[!$&+,\/;<=>?@^_{|}~]|\A|\z)\s*/s' ] = '${1}';
 		$style		=	preg_replace(array_keys($replaces ), array_values($replaces ), $style );
+		if ($style === null) return $original_style;
 		do {
 			$style	=	preg_replace('/(})[^{]*{}/', '$1', $style );		// 空の要素除去
+			if ($style === null) return $original_style;
 		} while (preg_match('/;[^{]*{}/', $style ) );
 		$style		=	trim($style );
-		return		$style;
+		return		strtr($style, $strings);
 	}
 
 	// デバッグ用の文字列表示
@@ -2525,6 +2555,7 @@ $url_info = $this->Pz_GetURLInfo($url );
 			wp_enqueue_script('pz-linkcard-category-scroll', $this->plugin_dir_url.'js/pz-linkcard-category-scroll.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/pz-linkcard-category-scroll.js'), true);
 			wp_enqueue_script	('pz-linkcard-preview',			plugins_url('js/pz-linkcard-preview.js', __FILE__ ),	array(),	$preview_js_version, true );
 			wp_enqueue_script('pz-linkcard-browser-window', $this->plugin_dir_url.'js/browser-window.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/browser-window.js' ), true );
+		wp_enqueue_script('pz-linkcard-glass-thumbnail', $this->plugin_dir_url.'js/glass-thumbnail.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/glass-thumbnail.js'), true);
 			$this->enqueue_star_field_script(true );
 			$this->enqueue_snowfall_script(true );
 			$this->enqueue_sakura_petals_script(true );
@@ -2753,7 +2784,8 @@ $url_info = $this->Pz_GetURLInfo($url );
 		}
 		$this->enqueue_excerpt_fit_script();
 		wp_add_inline_style('pz-linkcard-css', '.lkc-date.lkc-date-right{box-sizing:border-box;max-width:100%;min-width:0;text-align:right}.lkc-info>.lkc-date-right{flex:0 0 auto;margin-right:0}.lkc-info{flex-wrap:nowrap;min-width:0;overflow:hidden}.lkc-info>.lkc-info-items{display:flex;align-items:center;flex:1 1 auto;min-width:0;margin:0;overflow:hidden;white-space:nowrap}.lkc-info>.lkc-info-items.lkc-info-scroll{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;cursor:grab}.lkc-info-items::-webkit-scrollbar{display:none}.lkc-info-items.pz-category-dragging{cursor:grabbing;user-select:none}.lkc-info-items>*{flex:0 0 auto}');
-		if (($this->options['special-format'] ?? '') === 'browser') wp_enqueue_script('pz-linkcard-browser-window', $this->plugin_dir_url.'js/browser-window.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/browser-window.js' ), true );
+		if (in_array($this->options['special-format'] ?? '', array('browser', 'mac', 'w10'), true)) wp_enqueue_script('pz-linkcard-browser-window', $this->plugin_dir_url.'js/browser-window.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/browser-window.js' ), true );
+		wp_enqueue_script('pz-linkcard-glass-thumbnail', $this->plugin_dir_url.'js/glass-thumbnail.js', array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.'js/glass-thumbnail.js'), true);
 		$full_card_script = 'js/pz-linkcard-full-card.js';
 		wp_enqueue_script('pz-linkcard-full-card', $this->plugin_dir_url.$full_card_script, array(), PZLKC_PLUGIN_VERSION.'.'.filemtime($this->plugin_dir_path.$full_card_script), true);
 		wp_add_inline_style('pz-linkcard-css', '.lkc-external-wrap:has(a[data-pz-full-card-link]),.lkc-internal-wrap:has(a[data-pz-full-card-link]){cursor:pointer}.lkc-external-wrap > a[data-pz-full-card-link], .lkc-internal-wrap > a[data-pz-full-card-link] { display: flow-root; }');
@@ -2969,6 +3001,9 @@ $url_info = $this->Pz_GetURLInfo($url );
 				continue;
 			}
 			$properties[$key] = (string) $value;
+			if (preg_match('/^(?:ex|in)(?:-hover)?-bg-image$/', $key)) {
+				$properties[$key] = preg_replace('/^\s+|[\s;]+$/u', '', $properties[$key]);
+			}
 		}
 		return $properties;
 	}

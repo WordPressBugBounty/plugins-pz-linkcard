@@ -848,6 +848,47 @@ resetColorItem.addEventListener("click", e => {
 // Open Picker（swatchは input/change で同期）
 // disabledは置き換えるがクリック無効
 // ======================================================
+let pickerOpening = null;
+function cancelPickerOpening() {
+  if (!pickerOpening) return;
+  const pending = pickerOpening;
+  pickerOpening = null;
+  pending.animation.cancel();
+  pending.frame.remove();
+}
+function animatePickerOpening(trigger) {
+  const reveal = () => {
+    picker.style.removeProperty('visibility');
+    inputWrap.querySelector('input')?.focus({ preventScroll: true });
+  };
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    reveal();
+    return;
+  }
+  const from = rect(trigger), to = rect(picker);
+  const distance = Math.hypot(
+    to.left + to.width / 2 - from.left - from.width / 2,
+    to.top + to.height / 2 - from.top - from.height / 2
+  );
+  const duration = clamp(180 + Math.max(0, distance - 250) * 0.4, 180, 500);
+  const frame = document.createElement('div');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.style.cssText = 'position:fixed;z-index:10021;pointer-events:none;box-sizing:border-box;background:transparent;border:1px solid #bbbbbb;border-radius:4px;';
+  document.body.appendChild(frame);
+  const animation = frame.animate([
+    { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, height: `${from.height}px`, borderRadius: '4px' },
+    { left: `${to.left}px`, top: `${to.top}px`, width: `${to.width}px`, height: `${to.height}px`, borderRadius: '8px' }
+  ], { duration, easing: 'ease-out', fill: 'both' });
+  const pending = { animation, frame };
+  pickerOpening = pending;
+  animation.finished.then(() => {
+    if (pickerOpening !== pending) return;
+    pickerOpening = null;
+    frame.remove();
+    animation.cancel();
+    reveal();
+  }).catch(() => {});
+}
 document.querySelectorAll(".pz-color-picker").forEach(input => {
   const wrapper = document.createElement("div");
   wrapper.className = "pz-color-button";
@@ -913,38 +954,44 @@ document.querySelectorAll(".pz-color-picker").forEach(input => {
       return;
     }
 
+    const keepPosition = activeTriggerWrap !== null && picker.style.display !== 'none';
+    cancelPickerOpening();
+    hideColorMenu();
     focusBeforePicker = document.activeElement;
     activeTriggerWrap = wrapper;
 
     activeColorInput = input;
     originalColorValue = input.value;
 
-    const r = rect(wrapper);
-    picker.style.display = "block"; // 先に表示（高さを測るため）
+    if (!keepPosition) {
+      const r = rect(wrapper);
+      picker.style.visibility = 'hidden';
+      picker.style.display = "block"; // 先に表示（高さを測るため）
 
-    // Horizontal position in viewport coordinates.
-    let left = r.left;
+      // Horizontal position in viewport coordinates.
+      let left = r.left;
 
-    // Top when opening below the trigger.
-    let topBelow = r.bottom + 6;
+      // Top when opening below the trigger.
+      let topBelow = r.bottom + 6;
 
-    // ピッカーの高さ
-    const pickerRect = rect(picker);
+      // ピッカーの高さ
+      const pickerRect = rect(picker);
 
-    // Viewport bottom.
-    const viewportBottom = document.documentElement.clientHeight;
+      // Viewport bottom.
+      const viewportBottom = document.documentElement.clientHeight;
 
-    // 下がはみ出すか？
-    let top;
-    if (topBelow + pickerRect.height > viewportBottom) {
-      // 上に開く
-      top = r.top - pickerRect.height - 6;
-    } else {
-      // 下に開く
-      top = topBelow;
+      // 下がはみ出すか？
+      let top;
+      if (topBelow + pickerRect.height > viewportBottom) {
+        // 上に開く
+        top = r.top - pickerRect.height - 6;
+      } else {
+        // 下に開く
+        top = topBelow;
+      }
+
+      setPickerPosition(left, top);
     }
-
-    setPickerPosition(left, top);
 
     const parsed = hexToRgbaSafe(input.value);
     isColorEmpty = !String(input.value || "").trim();
@@ -955,22 +1002,29 @@ document.querySelectorAll(".pz-color-picker").forEach(input => {
     }
 
     renderInputFields();
-    inputWrap.querySelector("input")?.focus({ preventScroll: true });
+    picker.style.visibility = 'hidden';
+    animatePickerOpening(wrapper);
   });
 });
 
 // ======================================================
 // Close Picker
 // ======================================================
-function closeColorPicker() {
+function closeColorPicker(restoreFocus = true) {
+  cancelPickerOpening();
   picker.style.display = "none";
+  picker.style.removeProperty('visibility');
   hideColorMenu();
   activeColorInput = null;
   activeTriggerWrap = null;
   const previousFocus = focusBeforePicker;
   focusBeforePicker = null;
-  if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
+  if (restoreFocus && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
 }
+
+document.addEventListener('pz-linkcard-tab-change', () => {
+  if (activeTriggerWrap) closeColorPicker(false);
+});
 
 document.addEventListener("pointerdown", e => {
   if (picker.style.display === "none") return;
@@ -981,7 +1035,7 @@ document.addEventListener("pointerdown", e => {
   if (picker.contains(e.target)) return;
 
   // トリガーボタン(wrapper)上のクリックは閉じない
-  if (activeTriggerWrap && activeTriggerWrap.contains(e.target)) return;
+  if (e.target.closest?.('.pz-color-button')) return;
 
   closeColorPicker();
 });

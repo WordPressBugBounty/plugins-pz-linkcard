@@ -351,8 +351,9 @@ trait Pz_LinkCard_Get_HTML {
 					}
 					$siteicon_api_url = esc_url($temp);
 					if ($siteicon_api_url) {
-						$siteicon_fallback = esc_url($this->plugin_dir_url.'img/siteicon_dummy.png');
-						$html_siteicon = '<div class="lkc-siteicon"><img src="'.$siteicon_api_url.'" alt="'.esc_attr($siteicon_alt).'" width="16" height="16" onerror="this.onerror=null;this.src=\''.$siteicon_fallback.'\'" /></div>';
+						$siteicon_fallback = esc_url_raw($this->plugin_dir_url.'img/siteicon_dummy.png', array('http', 'https'));
+						$siteicon_error_handler = 'this.onerror=null;this.src='.wp_json_encode($siteicon_fallback, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT).';';
+						$html_siteicon = '<div class="lkc-siteicon"><img src="'.$siteicon_api_url.'" alt="'.esc_attr($siteicon_alt).'" width="16" height="16" onerror="'.esc_attr($siteicon_error_handler).'" /></div>';
 					}
 				}
 				if (!$html_siteicon) {
@@ -464,7 +465,7 @@ trait Pz_LinkCard_Get_HTML {
 			if (strpos($icon, 'dashicons-') === 0) {
 				return '';
 			}
-			return esc_html(html_entity_decode($icon, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+			return '<span class="lkc-date-icon">'.esc_html(html_entity_decode($icon, ENT_QUOTES | ENT_HTML5, 'UTF-8')).'</span>';
 		};
 		$post_date_icon = $render_date_icon($this->options['date-icon-post'] ?? '&#x1F4C5;&#xFE0F;');
 		$post_modified_icon = $render_date_icon($this->options['date-icon-update'] ?? '&#x1F504;&#xFE0F;');
@@ -475,22 +476,22 @@ trait Pz_LinkCard_Get_HTML {
 		if	($date_pattern && $has_display_date ) {
 			switch		($date_pattern ) {
 			case	'p':
-				$html_date	=	'<div class="lkc-date">'.$post_date_icon.$this->pz_date($card_date_format, $post_date_timestamp ).'</div>';
+				$html_date	=	'<div class="lkc-date">'.$post_date_icon.'<span class="lkc-date-text">'.$this->pz_date($card_date_format, $post_date_timestamp ).'</span>'.'</div>';
 				break;
 			case	'u':
 				if	($post_modified_timestamp > $post_date_timestamp ) {
-					$html_date	=	'<div class="lkc-date">'.$post_modified_icon.$this->pz_date($card_date_format, $post_modified_timestamp ).'</div>';
+					$html_date	=	'<div class="lkc-date">'.$post_modified_icon.'<span class="lkc-date-text">'.$this->pz_date($card_date_format, $post_modified_timestamp ).'</span>'.'</div>';
 				} else {
-					$html_date	=	'<div class="lkc-date">'.$post_date_icon.$this->pz_date($card_date_format, $post_date_timestamp ).'</div>';
+					$html_date	=	'<div class="lkc-date">'.$post_date_icon.'<span class="lkc-date-text">'.$this->pz_date($card_date_format, $post_date_timestamp ).'</span>'.'</div>';
 				}
 				break;
 			case	'pu':
 				$html_date	=	'<div class="lkc-date">';
 				if ($post_date_timestamp > 0 ) {
-					$html_date .= $post_date_icon.$this->pz_date($card_date_format, $post_date_timestamp );
+					$html_date .= $post_date_icon.'<span class="lkc-date-text">'.$this->pz_date($card_date_format, $post_date_timestamp ).'</span>';
 				}
 				if	($post_modified_timestamp > 0 && $post_modified_timestamp !== $post_date_timestamp ) {
-					$html_date	.=	($post_date_timestamp > 0 ? '&ensp;' : '').$post_modified_icon.$this->pz_date($card_date_format, $post_modified_timestamp );
+					$html_date	.=	($post_date_timestamp > 0 ? '&ensp;' : '').$post_modified_icon.'<span class="lkc-date-text">'.$this->pz_date($card_date_format, $post_modified_timestamp ).'</span>';
 				}
 				$html_date	.=	'</div>';
 				break;
@@ -587,7 +588,11 @@ trait Pz_LinkCard_Get_HTML {
 			}
 		}
 		$info_scroll_class = !empty($this->options[$prefix.'-info-scroll']) ? ' lkc-info-scroll' : '';
-		$html_info = '<div class="lkc-info"'.($is_preview ? ' data-pz-preview-info' : '').'><div class="lkc-info-items'.$info_scroll_class.'">'.$html_info_items.'</div>'.$html_info_date_right.'</div>';
+		$html_mac_controls = '';
+		if (($this->options['special-format'] ?? '') === 'mac') {
+			$html_mac_controls = '<span class="lkc-mac-controls"><span class="lkc-mac-close" role="button" tabindex="0" aria-label="'.esc_attr__('Close', 'pz-linkcard').'" title="'.esc_attr__('Close', 'pz-linkcard').'"></span><span class="lkc-mac-minimize" role="button" tabindex="0" aria-label="'.esc_attr__('Minimize', 'pz-linkcard').'" title="'.esc_attr__('Minimize', 'pz-linkcard').'"></span><span class="lkc-mac-zoom" title="'.esc_attr__('Maximize', 'pz-linkcard').'"></span></span>';
+		}
+		$html_info = '<div class="lkc-info"'.($is_preview ? ' data-pz-preview-info' : '').'>'.$html_mac_controls.'<div class="lkc-info-items'.$info_scroll_class.'">'.$html_info_items.'</div>'.$html_info_date_right.'</div>';
 		$html_contents = '';
 		for ($i = 1; $i <= 5; $i++) {
 			$key = $prefix.'-content-type-'.$i;
@@ -618,6 +623,14 @@ trait Pz_LinkCard_Get_HTML {
 		if (strpos($html_contents, 'lkc-info') !== false) $html_info = '';
 		$info_position = intval($this->options['info-position']);
 		$html_browser_tab = '';
+		if (($this->options['special-format'] ?? '') === 'w10') {
+			$window_icon_url = $siteicon_url;
+			if (!$window_icon_url && $is_internal) $window_icon_url = get_site_icon_url(16);
+			$window_icon = $html_siteicon
+				? str_replace('class="lkc-siteicon"', 'class="lkc-win10-siteicon"', $html_siteicon)
+				: '<span class="lkc-win10-siteicon"><img src="'.esc_url($window_icon_url ?: $this->plugin_dir_url.'img/siteicon_dummy.png').'" alt="'.esc_attr($siteicon_alt).'" width="16" height="16" /></span>';
+			$html_browser_tab = '<div class="lkc-win10-titlebar"><div class="lkc-win10-name">'.$window_icon.'<span class="lkc-win10-site-name">'.esc_html($site_name ?: $domain_name).'</span></div><span class="lkc-win10-controls"><span class="lkc-win10-minimize" role="button" tabindex="0" aria-label="'.esc_attr__('Minimize', 'pz-linkcard').'" title="'.esc_attr__('Minimize', 'pz-linkcard').'"></span><span class="lkc-win10-maximize" role="button" tabindex="0" aria-pressed="false" aria-label="'.esc_attr__('Maximize', 'pz-linkcard').'" title="'.esc_attr__('Maximize', 'pz-linkcard').'"></span><span class="lkc-win10-close" role="button" tabindex="0" aria-label="'.esc_attr__('Close', 'pz-linkcard').'" title="'.esc_attr__('Close', 'pz-linkcard').'"></span></span></div>';
+		}
 		if (($this->options['special-format'] ?? '') === 'browser') {
 			$html_info = '';
 			$tab_icon_url = $siteicon_url;
@@ -639,6 +652,15 @@ trait Pz_LinkCard_Get_HTML {
 		}
 		if (!empty($this->options['flg-linkall']) && $html_a_op_all) {
 			$html_tag = str_replace($html_a_op_all, str_replace('<a ', '<a data-pz-full-card-link="1" ', $html_a_op_all), $html_tag);
+		}
+		if (($this->options['special-format'] ?? '') === 'w10') {
+			$desktop_image = $thumbnail_url;
+			if (preg_match('/<img[^>]+src="([^"]+)"/', $html_thumbnail ?? '', $desktop_image_match)) {
+				$desktop_image = html_entity_decode($desktop_image_match[1], ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			}
+			$desktop_image = $desktop_image ?: ($siteicon_url ?: $this->plugin_dir_url.'img/siteicon_dummy.png');
+			$html_tag = '<div class="lkc-win11-desktop-icon" aria-hidden="true"><img src="'.esc_url($desktop_image).'" width="64" height="64" alt="" /><span>'.esc_html($title).'</span></div>'.$html_tag;
+			$class_id .= ' pz-lkc-win11';
 		}
 		$enclose_tag	=	isset($this->options['enclose-tag'] ) ? strtolower($this->options['enclose-tag'] ) : (!empty($this->options['blockquote'] ) ? 'blockquote' : 'div');
 		if	(!in_array($enclose_tag, array('div', 'blockquote', 'figure', 'article', 'section', 'nav', 'aside' ), true ) ) {

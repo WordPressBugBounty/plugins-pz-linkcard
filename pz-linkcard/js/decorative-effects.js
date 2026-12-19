@@ -91,6 +91,7 @@
 		} else if (kind === "ink2") {
 			const colorPairs=[["#3539c6","#ed681d"],["#1716bd","#e89a17"],["#3b0bc7","#d1cb08"],["#6226d5","#ccdf38"],["#7504c0","#e65c08"],["#941bc2","#cebb1a"],["#b62baf","#99c832"],["#ce277c","#2dbb1b"],["#c83b70","#20b9ad"],["#df4b2d","#20b9ad"]];
 			const colors=colorPairs[Math.floor(random(0,colorPairs.length))];
+			state.inkColors=[...new Set(colorPairs.flat())];state.inkTemplates=[];state.inkColor=null;state.lastInk=-Infinity;state.inkPieces=new Map();
 			const count=Math.max(6,Math.min(14,Math.round(width*height*.0001)));
 			for(let i=0;i<count;i++){
 				const node=span("pz-lkc-ink-splat"),color=colors[i%2];
@@ -111,6 +112,7 @@
 					drops+='<circle cx="'+(50+Math.cos(angle)*r).toFixed(2)+'" cy="'+(50+Math.sin(angle)*r).toFixed(2)+'" r="'+radius.toFixed(2)+'"/>';
 				}
 				const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><g fill="'+color+'"><ellipse cx="50" cy="50" rx="28" ry="27"/>'+splashes+drops+'</g></svg>';
+				state.inkTemplates.push(svg);
 				node.style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
 				node.style.left=random(0,100)+"%";node.style.top=random(0,100)+"%";
 				const duration=random(5,11);
@@ -443,6 +445,28 @@
 		}
 		paintRain(state);requestRain();
 	};
+	const pointerInk=(state,event)=>{
+		const point=localPoint(state,event);if(!point)return;
+		if(!state.inkColor){
+			state.inkColor=state.inkColors[Math.floor(random(0,state.inkColors.length))];
+			state.lastInk=-Infinity;state.inkPoint=null;
+		}
+		const now=performance.now();
+		if(now-state.lastInk<70)return;
+		if(state.inkPoint&&Math.hypot(point.x-state.inkPoint.x,point.y-state.inkPoint.y)<6)return;
+		state.lastInk=now;state.inkPoint=point;
+		if(state.inkPieces.size>=80)return;
+		const node=span("pz-lkc-ink-splat pz-lkc-pointer-ink");
+		const template=state.inkTemplates[Math.floor(random(0,state.inkTemplates.length))];
+		const svg=template.replace(/fill="[^"]*"/,`fill="${state.inkColor}"`);
+		node.style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")';
+		node.style.left=`${point.x}px`;node.style.top=`${point.y}px`;
+		props(node,{size:`${random(65,110)}px`,duration:"5s",delay:"0s",rotation:`${random(-180,180)}deg`});
+		node.style.animationIterationCount="1";node.style.animationFillMode="forwards";
+		state.layer.appendChild(node);
+		const timer=after(state,()=>{node.remove();state.inkPieces.delete(node);},5000);
+		state.inkPieces.set(node,timer);
+	};
 	const spotlight=(state,event)=>{
 		const point=localPoint(state,event);if(!point)return;
 		props(state.layer,{"pointer-x":`${point.x}px`,"pointer-y":`${point.y}px`});state.layer.classList.add("pz-lkc-light-active");
@@ -477,9 +501,9 @@
 	const clearLights=()=>states.forEach(state=>{state.layer.classList.remove("pz-lkc-light-active");if(state.kind==="trail")state.point=null;if(state.kind==="star-road"){state.warpPointer=null;state.warpLastTime=null;}if(["rainy-window", "rainy-window2"].includes(state.kind)){releaseRain(state);}});
 	const init=()=>{
 		new MutationObserver(observe).observe(document.documentElement,{childList:true,subtree:true});
-		document.addEventListener("pointerover",event=>{if(event.pointerType==="touch")return;const state=stateAt(event);if(!state)return;if(state.kind==="spotlight")spotlight(state,event);if(state.kind==="trail")trail(state,event);if(state.kind==="confetti"&&!state.card.contains(event.relatedTarget))confetti(state,event);},{passive:true});
-		document.addEventListener("pointermove",event=>{if(event.pointerType==="touch")return;const state=stateAt(event);if(["rainy-window", "rainy-window2"].includes(state?.kind))touchRain(state,event);if(state?.kind==="star-road")steerStarRoad(state,event);if(state?.kind==="spotlight")spotlight(state,event);if(state?.kind==="trail")trail(state,event);if(state?.kind==="confetti"&&performance.now()-state.lastConfetti>=60)confetti(state,event,4);},{passive:true});
-		document.addEventListener("pointerout",event=>{const state=stateAt(event);if(state&&!state.card.contains(event.relatedTarget)){state.layer.classList.remove("pz-lkc-light-active");if(state.kind==="trail")state.point=null;if(state.kind==="star-road"){state.warpPointer=null;state.warpLastTime=null;}if(["rainy-window", "rainy-window2"].includes(state.kind))releaseRain(state);}});
+		document.addEventListener("pointerover",event=>{if(event.pointerType==="touch")return;const state=stateAt(event);if(!state)return;if(state.kind==="ink2"){if(!state.card.contains(event.relatedTarget))state.inkColor=null;pointerInk(state,event);}if(state.kind==="spotlight")spotlight(state,event);if(state.kind==="trail")trail(state,event);if(state.kind==="confetti"&&!state.card.contains(event.relatedTarget))confetti(state,event);},{passive:true});
+		document.addEventListener("pointermove",event=>{if(event.pointerType==="touch")return;const state=stateAt(event);if(["rainy-window", "rainy-window2"].includes(state?.kind))touchRain(state,event);if(state?.kind==="ink2")pointerInk(state,event);if(state?.kind==="star-road")steerStarRoad(state,event);if(state?.kind==="spotlight")spotlight(state,event);if(state?.kind==="trail")trail(state,event);if(state?.kind==="confetti"&&performance.now()-state.lastConfetti>=60)confetti(state,event,4);},{passive:true});
+		document.addEventListener("pointerout",event=>{const state=stateAt(event);if(state&&!state.card.contains(event.relatedTarget)){if(state.kind==="ink2")state.inkColor=null;state.layer.classList.remove("pz-lkc-light-active");if(state.kind==="trail")state.point=null;if(state.kind==="star-road"){state.warpPointer=null;state.warpLastTime=null;}if(["rainy-window", "rainy-window2"].includes(state.kind))releaseRain(state);}});
 		document.addEventListener("pointerdown",event=>{const state=stateAt(event);if(!state)return;if(state.kind==="trail")trail(state,event);if(state.kind==="confetti")confetti(state,event);if(state.kind==="spotlight"){spotlight(state,event);if(event.pointerType==="touch")after(state,()=>state.layer.classList.remove("pz-lkc-light-active"),1500);}},{passive:true});
 		const refreshLenses=()=>{states.forEach(state=>{state.lenses?.forEach(lens=>lens.remove());state.lenses?.clear();});scheduleScan();requestRain();};
 		document.addEventListener("input",refreshLenses,true);document.addEventListener("change",refreshLenses,true);

@@ -1,6 +1,30 @@
 document.addEventListener("DOMContentLoaded", () => {
+	document.querySelectorAll('.pz-changelog-wrap-toggle').forEach(button => {
+		button.addEventListener('click', () => {
+			const box = button.closest('.pz-changelog');
+			const wrapped = button.dataset.wrap === 'true';
+			box.classList.toggle('pz-changelog-wrapped', wrapped);
+			box.querySelectorAll('.pz-changelog-wrap-toggle').forEach(control => {
+				control.setAttribute('aria-pressed', String(control.dataset.wrap === String(wrapped)));
+			});
+			box.scrollLeft = 0;
+		});
+	});
 
 	const dashboard = document.querySelector(".pz-dashboard");
+    const backgroundFieldPattern = /^properties\[(?:ex|in)(?:-hover)?-bg-image\]$/;
+    const normalizeBackgroundField = input => {
+        if (!input || !backgroundFieldPattern.test(input.name || "")) return;
+        const normalized = input.value.trim().replace(/[;\s]+$/u, "");
+        if (normalized === input.value) return;
+        input.value = normalized;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    document.addEventListener("blur", event => normalizeBackgroundField(event.target), true);
+    document.addEventListener("change", event => normalizeBackgroundField(event.target), true);
+    document.addEventListener("submit", event => {
+        event.target.querySelectorAll("input[name]").forEach(normalizeBackgroundField);
+    }, true);
     const numericOptions = new Set(
         Array.isArray(window.pzLinkCardAdmin?.numericOptions)
             ? window.pzLinkCardAdmin.numericOptions
@@ -745,13 +769,13 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         if (unit === null) return;
 
-        const unitSelect = document.querySelector('select[name="properties[width-unit]"]');
-        if (!unitSelect) return;
+        const unitRadio = document.querySelector(`input[type="radio"][name="properties[width-unit]"][value="${unit}"]`);
+        if (!unitRadio) return;
 
         e.preventDefault();
-        unitSelect.value = unit;
-        unitSelect.dispatchEvent(new Event("input", { bubbles: true }));
-        unitSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        unitRadio.checked = true;
+        unitRadio.dispatchEvent(new Event("input", { bubbles: true }));
+        unitRadio.dispatchEvent(new Event("change", { bubbles: true }));
     }
 
     // WP-Cron一覧の表示切り替え
@@ -1349,7 +1373,12 @@ document.addEventListener("DOMContentLoaded", () => {
         frame.on("select", () => {
             const attachment = frame.state().get("selection").first()?.toJSON();
             if (!attachment?.url) return;
-            input.value = button.dataset.format === "css-url" ? `url(${attachment.url})` : attachment.url;
+            const cssUrl = attachment.url.replace(/[\s"'()\\]/g, character =>
+                encodeURIComponent(character).replace(/['()]/g, escaped =>
+                    `%${escaped.charCodeAt(0).toString(16).toUpperCase()}`
+                )
+            );
+            input.value = button.dataset.format === "css-url" ? `url(${cssUrl})` : attachment.url;
             input.dispatchEvent(new Event("input", { bubbles: true }));
             input.dispatchEvent(new Event("change", { bubbles: true }));
             updateImagePreview(input, attachment.url);
@@ -3129,7 +3158,7 @@ document.addEventListener("DOMContentLoaded", () => {
 });
 
 
-// Keep the site information placement diagram in sync with its selector.
+// Let placement diagrams update the selectors, and keep both views in sync.
 (function () {
 	function initSiteInfoPositionPreview() {
 		[
@@ -3139,9 +3168,91 @@ document.addEventListener("DOMContentLoaded", () => {
 			const select = document.querySelector(`select[name='properties[${name}]']`);
 			const preview = document.querySelector(selector);
 			if (!select || !preview) { return; }
+			const section = preview.closest('.pz-position-section');
 			const update = () => { preview.dataset.position = select.value; };
 			select.addEventListener('change', update);
 			update();
+			let drag = null;
+			const target = document.createElement('div');
+			target.className = 'pz-position-drop-target';
+			target.setAttribute('aria-hidden', 'true');
+			target.style.display = 'none';
+			preview.appendChild(target);
+			const setPosition = value => {
+				if (select.value === value) return;
+				select.value = value;
+				update();
+				select.dispatchEvent(new Event('input', { bubbles: true }));
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			const positionAt = event => {
+				const box = preview.getBoundingClientRect();
+				const x = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width));
+				const y = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height));
+				if (name === 'info-position') return y < 0.5 ? '1' : '2';
+				if (y < Math.min(x, 1 - x)) return '3';
+				return x < 0.5 ? '2' : '1';
+			};
+			const isInside = event => {
+				const box = preview.getBoundingClientRect();
+				return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+			};
+			const canDrop = event => {
+				const box = (section || preview).getBoundingClientRect();
+				return event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
+			};
+			const showTarget = event => {
+				if (drag) document.documentElement.classList.toggle('pz-position-drop-invalid', !canDrop(event));
+				const inside = isInside(event) && !select.disabled;
+				target.style.display = inside ? 'block' : 'none';
+				if (inside) target.dataset.position = positionAt(event);
+			};
+			preview.addEventListener('pointerenter', event => {
+				if (!drag && event.pointerType !== 'touch') showTarget(event);
+			});
+			preview.addEventListener('pointerleave', () => { target.style.display = 'none'; });
+			preview.addEventListener('pointerdown', event => {
+				if (event.button !== 0 || !event.isPrimary || select.disabled) return;
+				const white = preview.querySelector(':scope > span:not(.pz-position-drop-target)');
+				if (!white || drag) return;
+				const empty = select.value === (name === 'info-position' ? '' : '0');
+				event.preventDefault();
+				if (empty || event.target !== white) preview.dataset.position = positionAt(event);
+				const style = white.style.cssText;
+				const left = white.offsetLeft, top = white.offsetTop;
+				const width = white.offsetWidth, height = white.offsetHeight;
+				drag = { id: event.pointerId, x: event.clientX, y: event.clientY, white, style };
+				white.style.cssText += `;display:block!important;left:${left}px!important;top:${top}px!important;right:auto!important;width:${width}px!important;height:${height}px!important;box-sizing:border-box!important;transition:none!important;z-index:2;`;
+				preview.setPointerCapture(event.pointerId);
+				preview.classList.add('pz-position-dragging');
+				showTarget(event);
+			});
+			preview.addEventListener('pointermove', event => {
+				if (!drag) {
+					if (event.pointerType !== 'touch') showTarget(event);
+					return;
+				}
+				if (event.pointerId !== drag.id) return;
+				drag.white.style.setProperty('transform', `translate(${event.clientX - drag.x}px, ${event.clientY - drag.y}px)`, 'important');
+				showTarget(event);
+			});
+			const finish = event => {
+				if (!drag || event.pointerId !== drag.id) return;
+				if (event.type === 'pointerup' && canDrop(event)) {
+					setPosition(isInside(event) ? positionAt(event) : (name === 'info-position' ? '' : '0'));
+				}
+				drag.white.style.cssText = drag.style;
+				target.style.display = 'none';
+				drag = null;
+				update();
+				preview.classList.remove('pz-position-dragging');
+				document.documentElement.classList.remove('pz-position-drop-invalid');
+				if (preview.hasPointerCapture(event.pointerId)) preview.releasePointerCapture(event.pointerId);
+				if (event.type === 'pointerup' && event.pointerType !== 'touch') showTarget(event);
+			};
+			preview.addEventListener('pointerup', finish);
+			preview.addEventListener('pointercancel', finish);
+			preview.addEventListener('lostpointercapture', finish);
 		});
 	}
 	if (document.readyState === 'loading') {

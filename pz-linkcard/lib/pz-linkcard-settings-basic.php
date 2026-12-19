@@ -52,9 +52,9 @@
 		'rainy-window2'		=>	__('Rainy Window (Foreground)',			'pz-linkcard' ),
 //		'shooting-stars'	=>	__('Shooting Stars',					'pz-linkcard' ),
 //		'fireflies'			=>	__('Fireflies',							'pz-linkcard' ),
-//		'ink'				=>	__('Ink',								'pz-linkcard' ),
-//		'ink2'				=>	__('Ink (Game Style)',					'pz-linkcard' ),
-//		'radar'				=>	__('Radar',								'pz-linkcard' ),
+		'ink'				=>	__('Ink',								'pz-linkcard' ),
+		'ink2'				=>	__('Ink (Game Style)',					'pz-linkcard' ),
+		'radar'				=>	__('Radar',								'pz-linkcard' ),
 //		'mist'				=>	__('Mist',								'pz-linkcard' ),
 //		'border-light'		=>	__('Light Border',						'pz-linkcard' ),
 //		'neon-circuit'		=>	__('Neon Circuit',						'pz-linkcard' ),
@@ -64,17 +64,21 @@
 
 //		'hologram'			=>	__('Hologram',							'pz-linkcard' ),
 //		'confetti'			=>	__('Confetti',							'pz-linkcard' ),
-//		'trail'				=>	__('Trail',								'pz-linkcard' ),
+		'trail'				=>	__('Trail',								'pz-linkcard' ),
 
-//		'ripples'			=>	__('Ripples',							'pz-linkcard' ),
+		'ripples'			=>	__('Ripples',							'pz-linkcard' ),
 		'tracking'			=>	__('3D Tracking',						'pz-linkcard' ),
 		'browser'			=>	__('Browser',							'pz-linkcard' ),
-		'wxp'				=>	__('Windows XP',						'pz-linkcard' ),
 		'w95'				=>	__('Windows 95',						'pz-linkcard' ),
+		'wxp'				=>	__('Windows XP',						'pz-linkcard' ),
+		'w10'				=>	__('Windows 11',						'pz-linkcard' ),
 		'mac'				=>	__('Mac OS',							'pz-linkcard' ),
 		'sBR'				=>	__('Stitch blue & red',					'pz-linkcard' ),
 		'sGY'				=>	__('Stitch green & yellow',				'pz-linkcard' ),
 		'stitch-free'		=>	__('Stitch free',						'pz-linkcard' ),
+		'corkboard'			=>	__('Corkboard',							'pz-linkcard' ),
+		'blackboard'			=>	__('Blackboard',						'pz-linkcard' ),
+		'whiteboard'			=>	__('Whiteboard',						'pz-linkcard' ),
 		'pin'				=>	__('Pushpin',							'pz-linkcard' ),
 		'ct1'				=>	__('Cellophane tape "center"',			'pz-linkcard' ),
 		'ct2'				=>	__('Cellophane tape "Top corner"',		'pz-linkcard' ),
@@ -113,7 +117,15 @@
 	<section class="pz-settings-detail-section">
 	<h2><?php echo wp_kses_post(__('Changelog', 'pz-linkcard' )); ?></h2>
 	<div class="pz-changelog">
+		<div class="pz-changelog-toolbar">
+			<div class="pz-changelog-wrap-buttons" role="group" aria-label="<?php esc_attr_e('Wrap Lines', 'pz-linkcard'); ?>">
+				<button type="button" class="button button-small pz-changelog-wrap-toggle" data-wrap="false" aria-pressed="true" aria-controls="pz-changelog-content" title="<?php esc_attr_e('Do Not Wrap', 'pz-linkcard'); ?>" aria-label="<?php esc_attr_e('Do Not Wrap', 'pz-linkcard'); ?>"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5h9l2 2v11h-12v-12z" fill="#fff" stroke="#555"/><path d="M3 5h8M3 8h7M3 11h8" fill="none" stroke="#555"/><path d="M8 8h7m-3-3 3 3-3 3" fill="none" stroke="#111" stroke-width="1.5"/></svg></button>
+				<button type="button" class="button button-small pz-changelog-wrap-toggle" data-wrap="true" aria-pressed="false" aria-controls="pz-changelog-content" title="<?php esc_attr_e('Wrap at Right Edge', 'pz-linkcard'); ?>" aria-label="<?php esc_attr_e('Wrap at Right Edge', 'pz-linkcard'); ?>"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 1.5h9l2 2v11h-12v-12z" fill="#fff" stroke="#555"/><path d="M3 5h8M3 8h5M3 12h8" fill="none" stroke="#555"/><path d="M9 7h3a2 2 0 0 1 0 4H7m2-2-2 2 2 2" fill="none" stroke="#111" stroke-width="1.5"/></svg></button>
+			</div>
+		</div>
+		<div id="pz-changelog-content">
 		<?php echo	$changelog; ?>
+		</div>
 	</div>
 	<?php submit_button(); ?>
 

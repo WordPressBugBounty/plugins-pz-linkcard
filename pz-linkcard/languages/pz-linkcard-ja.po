@@ -2251,8 +2251,7 @@ msgid ""
 "through this link, I will receive a little extra money. That helps keep me "
 "motivated."
 msgstr ""
-"ギフトを贈る必要はありませんが、このリンクからAmazonへ行って貴方自身の買い物"
-"をしてくれると少し報酬が貰えます。そしてそれはモチベーションへ繋がります。"
+"私にギフトを贈っていただく必要はありません。このリンクからAmazonにアクセスして、いつものお買い物をしていただくだけで、私に少し報酬が入ります。プラグイン開発を続ける励みになります。"
 
 #: ../lib/pz-linkcard-old-card.php:4 ../lib/pz-linkcard-settings-card.php:4
 msgid "External Link Settings"
@@ -4961,3 +4960,39 @@ msgstr "割れるシャボン玉"
 #: lib/pz-linkcard-settings-basic.php
 msgid "Cherry Blossom Blizzard"
 msgstr "桜吹雪"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Corkboard"
+msgstr "コルクボード"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Blackboard"
+msgstr "黒板"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Whiteboard"
+msgstr "ホワイトボード"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Wrap Lines"
+msgstr "折り返し"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Do Not Wrap"
+msgstr "折り返さない"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Wrap at Right Edge"
+msgstr "右端で折り返す"
+
+#: lib/traits/pz-linkcard-get-html.php
+msgid "Minimize"
+msgstr "最小化"
+
+#: lib/traits/pz-linkcard-get-html.php
+msgid "Maximize"
+msgstr "最大化"
+
+#: lib/pz-linkcard-settings-basic.php
+msgid "Windows 11"
+msgstr "Windows11風"

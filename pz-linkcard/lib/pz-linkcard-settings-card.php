@@ -69,7 +69,7 @@
 			$item_value			=	isset($prop[$item_name] ) ? $prop[$item_name] : '';
 			echo				'<label class="pz-card-prop-color"><span>'.esc_html__('Color', 'pz-linkcard' ).'</span><input type="text" name="properties['.esc_attr($item_name).']" value="'.esc_attr($item_value ).'" class="pz-sync-text pz-color pz-monospace pz-color-picker" /></label>';
 			$item_name			=	$prefix.'-bg-image';
-			$item_value			=	isset($prop[$item_name] ) ? esc_attr($prop[$item_name] ) : '';
+			$item_value			=	isset($prop[$item_name] ) ? $prop[$item_name] : '';
 			echo				'<label class="pz-card-prop-bulk"><span>'.esc_html__('Batch Specified Properties', 'pz-linkcard' ).'</span><span class="pz-card-prop-media"><input type="text" name="properties['.esc_attr($item_name).']" value="'.esc_attr($item_value).'" size="80" class="large-text" maxlength="300" /><button type="button" class="button pz-media-select-image" data-target="properties['.esc_attr($item_name ).']" data-format="css-url">'.esc_html__('Media', 'pz-linkcard' ).'</button></span></label>';
 			echo				'</span></td></tr>';
 

@@ -1226,7 +1226,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 values.set(el.name, el.value ?? "");
             });
             values.forEach((value, name) => {
-                fd.append(name, value);
+                const backgroundField = /^properties\[((?:ex|in)(?:-hover)?-bg-image)\]$/.exec(name);
+                fd.append(name, backgroundField ? cssBackgroundImage(backgroundField[1]) : value);
             });
             return fd;
         };
@@ -1266,6 +1267,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const findControl = name => {
             const controls = Array.from(form.querySelectorAll(`[name="properties[${name}]"]`));
+            if (controls.some(el => el.type === "radio")) {
+                return controls.find(el => el.type === "radio" && el.checked && !isControlDisabled(el)) || null;
+            }
             const visibleControls = controls.filter(el => el.type !== "hidden" && !isControlDisabled(el) && (el.getClientRects?.().length || el.offsetParent !== null));
             if (visibleControls.length) return visibleControls[0];
             return controls.find(el => el.type !== "hidden" && !isControlDisabled(el)) ||
@@ -1289,12 +1293,58 @@ document.addEventListener("DOMContentLoaded", () => {
             if (raw === "" || raw === null || raw === undefined) return "";
             return /^-?\d+(\.\d+)?$/.test(String(raw)) ? `${raw}px` : String(raw);
         };
+        const isCompleteBackgroundValue = raw => {
+            let depth = 0, quote = "";
+            for (let index = 0; index < raw.length; index++) {
+                const char = raw[index];
+                if (char === "\0") return false;
+                if (char === "\\") {
+                    if (index + 1 >= raw.length) return false;
+                    if (raw[index + 1] === "\r" && raw[index + 2] === "\n") index++;
+                    index++;
+                    continue;
+                }
+                if (quote) {
+                    if (/[\r\n\f]/.test(char)) return false;
+                    if (char === quote) quote = "";
+                    continue;
+                }
+                if (char === "/" && raw[index + 1] === "*") {
+                    const end = raw.indexOf("*/", index + 2);
+                    if (end === -1) return false;
+                    index = end + 1;
+                    continue;
+                }
+                if (/[{};]/.test(char) || (depth === 0 && char === "!")) return false;
+                if (char === '"' || char === "'") quote = char;
+                else if (char === "(") depth++;
+                else if (char === ")") {
+                    if (!depth) return false;
+                    depth--;
+                }
+            }
+            return !depth && !quote;
+        };
         const cssBackgroundImage = name => {
-            const raw = String(value(name) || "").trim();
+            const raw = String(value(name) || "").trim().replace(/[;\s]+$/u, "");
             if (!raw) return "";
-            if (/^url\(/i.test(raw)) return raw;
-            if (/^https?:\/\//i.test(raw)) return `url("${raw}")`;
-            return raw;
+            const background = /^https?:\/\//i.test(raw)
+                ? `url("${raw.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}")`
+                : raw;
+            if (isCompleteBackgroundValue(background)) {
+                const probe = document.createElement("span").style;
+                probe.backgroundImage = background;
+                if (!probe.backgroundImage) probe.background = background;
+                if (probe.backgroundImage || probe.background) {
+                    return background;
+                }
+            }
+            return "";
+        };
+        const applyBackgroundValue = (node, background, priority = "") => {
+            const probe = document.createElement("span").style;
+            probe.backgroundImage = background;
+            node.style.setProperty(probe.backgroundImage ? "background-image" : "background", background, priority);
         };
         const applyDisplay = (node, show) => {
             if (!node) return;
@@ -1441,7 +1491,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const bgColor = value(`${prefix}-hover-bg-color`);
                 const bgImage = cssBackgroundImage(`${prefix}-hover-bg-image`);
                 if (bgColor) node.style.setProperty("background-color", bgColor, "important");
-                if (bgImage) node.style.setProperty("background-image", bgImage, "important");
+                if (bgImage) applyBackgroundValue(node, bgImage, "important");
             }
             if (checked(`${prefix}-hover-border-enabled`) && !isFloatingLinkBox) {
                 const borderColor = value(`${prefix}-hover-border-color`);
@@ -1476,7 +1526,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const bgColor = value(`${prefix}-hover-bg-color`);
                     const bgImage = cssBackgroundImage(`${prefix}-hover-bg-image`);
                     if (bgColor) node.style.setProperty("background-color", bgColor, "important");
-                    if (bgImage) node.style.setProperty("background-image", bgImage, "important");
+                    if (bgImage) applyBackgroundValue(node, bgImage, "important");
                 }
                 if (checked(`${prefix}-hover-border-enabled`)) {
                     const borderColor = value(`${prefix}-hover-border-color`);
@@ -1547,7 +1597,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const bgColor = value(`${prefix}-hover-bg-color`);
                     const bgImage = cssBackgroundImage(`${prefix}-hover-bg-image`);
                     if (bgColor) node.style.setProperty("background-color", bgColor, "important");
-                    if (bgImage) node.style.setProperty("background-image", bgImage, "important");
+                    if (bgImage) applyBackgroundValue(node, bgImage, "important");
                 }
                 if (checked(`${prefix}-hover-border-enabled`)) {
                     const borderColor = value(`${prefix}-hover-border-color`);
@@ -1573,7 +1623,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const bgImage = cssBackgroundImage(`${prefix}-bg-image`);
             node.style.setProperty("background-color", preset.background, "important");
-            node.style.backgroundImage = checked(`${prefix}-bg-enabled`) && bgImage ? bgImage : "";
+            if (checked(`${prefix}-bg-enabled`) && bgImage) applyBackgroundValue(node, bgImage);
+            else node.style.backgroundImage = "";
             node.style.setProperty("border", `4px solid ${preset.color}`, "important");
 
             const borderRadius = checked(`${prefix}-border-enabled`) ? intValue(`${prefix}-border-radius`, 0) : 0;
@@ -1592,7 +1643,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 const hoverBgColor = value(`${prefix}-hover-bg-color`);
                 const hoverBgImage = cssBackgroundImage(`${prefix}-hover-bg-image`);
                 if (hoverBgColor) node.style.setProperty("background-color", hoverBgColor, "important");
-                if (hoverBgImage) node.style.backgroundImage = hoverBgImage;
+                if (hoverBgImage) applyBackgroundValue(node, hoverBgImage);
             }
             if (checked(`${prefix}-hover-border-enabled`)) {
                 const hoverBorderColor = value(`${prefix}-hover-border-color`);
@@ -1643,7 +1694,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     node.style.backgroundColor = bgColor;
                 }
                 if (checked(`${prefix}-bg-enabled`) && bgImage) {
-                    node.style.backgroundImage = bgImage;
+                    applyBackgroundValue(node, bgImage);
                 }
             }
             if (isLinkBox && specialFormat === "glass") applyGlassBackground(node, prefix);
@@ -1969,7 +2020,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         wrap.style.webkitBackdropFilter = "blur(2px) saturate(125%)";
                         wrap.style.boxShadow = "0 8px 24px rgba(31,56,85,.18)";
                         card.querySelectorAll(".lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt").forEach(node => {
-                            node.style.setProperty("text-shadow", "4px 4px 5px #00000088", "important");
+                            node.style.setProperty("text-shadow", "none", "important");
                         });
                     } else if (specialFormat === "ppc" || specialFormat === "tac") {
                         wrap.style.boxShadow = "0 2px 6px rgba(0, 0, 0, 0.8)";
@@ -1989,7 +2040,7 @@ document.addEventListener("DOMContentLoaded", () => {
                             wrap.style.position = "relative";
                             wrap.style.display = "flow-root";
                             wrap.style.margin = "12px";
-                            wrap.style.padding = "12px";
+                            wrap.style.padding = "0";
                             wrap.style.setProperty("border", "none", "important");
                             wrap.style.borderRadius = `${intValue(`${prefix}-border-radius`, 0)}px`;
                             wrap.style.boxShadow = "none";
@@ -1997,7 +2048,6 @@ document.addEventListener("DOMContentLoaded", () => {
                             wrap.querySelector(".pz-preview-floating-frame")?.remove();
                         }
                         if (cardBody) {
-                            cardBody.style.margin = "0";
                             cardBody.style.padding = "0";
                             cardBody.style.boxShadow = "none";
                             cardBody.style.position = "relative";
@@ -2005,12 +2055,12 @@ document.addEventListener("DOMContentLoaded", () => {
 							if (specialFormat === "floating2") {
 								cardBody.style.transform = "translate(-12px, -12px)";
                                 if (info) { info.style.position="relative";info.style.zIndex="0"; }
-                                if (thumbnail) { thumbnail.style.position="relative";thumbnail.style.zIndex="2";thumbnail.style.setProperty("filter", "drop-shadow(8px 8px 3px #00000099)");thumbnail.dataset.pzFloatingShadow="1"; }
+                                if (thumbnail) { thumbnail.style.position="relative";thumbnail.style.zIndex="2";thumbnail.style.setProperty("filter", "drop-shadow(12px 12px 3px #0000004d)");thumbnail.dataset.pzFloatingShadow="1"; }
                                 card.querySelectorAll(".lkc-content, .lkc-content-item, .lkc-info").forEach(node => {
                                     node.style.setProperty("overflow", "visible", "important");node.dataset.pzFloatingOverflow="1";
                                 });
                                 card.querySelectorAll(".lkc-title, .lkc-url:not(.lkc-info *), .lkc-excerpt, .lkc-info > *").forEach(node => {
-                                    node.style.setProperty("filter", node.classList.contains("lkc-info-items") ? "drop-shadow(8px 8px 3px #00000099)" : "drop-shadow(8px 8px 3px #000000)");node.dataset.pzFloatingShadow="1";
+                                    node.style.setProperty("filter", node.parentElement?.classList.contains("lkc-info") ? "drop-shadow(12px 12px 3px #0000004d)" : "drop-shadow(12px 12px 3px #000000)");node.dataset.pzFloatingShadow="1";
                                 });
 								card.querySelectorAll(".lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt").forEach(node => {
 									node.style.setProperty("text-shadow", "none", "important");
@@ -2149,18 +2199,24 @@ document.addEventListener("DOMContentLoaded", () => {
                     if (showDate) {
                         const postIconSelect = form.querySelector('[name="properties[date-icon-post]"]');
                         const modifiedIconSelect = form.querySelector('[name="properties[date-icon-update]"]');
+                        const datePart = (className, text) => {
+                            const span = document.createElement("span");
+                            span.className = className;
+                            span.textContent = text;
+                            return span;
+                        };
                         const dateIcon = select => {
-                            if (!select?.value) return document.createTextNode("");
-                            return document.createTextNode(select.selectedOptions[0]?.textContent || "");
+                            if (!select?.value) return datePart("lkc-date-icon", "");
+                            return datePart("lkc-date-icon", select.selectedOptions[0]?.textContent || "");
                         };
                         const postDate = labels.previewPostDate || fallbackPreviewDate(1);
                         const modifiedDate = labels.previewModifiedDate || fallbackPreviewDate(0);
                         if (displayDate === "u") {
-                            dateNode.replaceChildren(dateIcon(modifiedIconSelect), document.createTextNode(modifiedDate));
+                            dateNode.replaceChildren(dateIcon(modifiedIconSelect), datePart("lkc-date-text", modifiedDate));
                         } else if (displayDate === "pu") {
-                            dateNode.replaceChildren(dateIcon(postIconSelect), document.createTextNode(`${postDate}\u2002`), dateIcon(modifiedIconSelect), document.createTextNode(modifiedDate));
+                            dateNode.replaceChildren(dateIcon(postIconSelect), datePart("lkc-date-text", `${postDate}\u2002`), dateIcon(modifiedIconSelect), datePart("lkc-date-text", modifiedDate));
                         } else {
-                            dateNode.replaceChildren(dateIcon(postIconSelect), document.createTextNode(postDate));
+                            dateNode.replaceChildren(dateIcon(postIconSelect), datePart("lkc-date-text", postDate));
                         }
                     }
                     applyDisplay(dateNode, showDate);

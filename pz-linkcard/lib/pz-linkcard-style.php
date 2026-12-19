@@ -11,6 +11,60 @@
 
 	$result			=	0;
 	$prop			=	$this->options;
+	$background_declaration = static function($value) {
+		$value = preg_replace('/^\s+|[\s;]+$/u', '', (string) $value);
+		if ($value === '') return '';
+		if (preg_match('/^https?:\/\//i', $value)) {
+			$url = str_replace(array('\\', '"'), array('\\\\', '\\"'), esc_url_raw($value));
+			$value = 'url("'.$url.'")';
+		}
+		// Inspect only top-level tokens: function arguments may contain colors, sizes and escapes.
+		$top = '';
+		$depth = 0;
+		$quote = '';
+		$length = strlen($value);
+		for ($index = 0; $index < $length; $index++) {
+			$char = $value[$index];
+			if ($char === "\0") return '';
+			if ($char === '\\') {
+				if ($index + 1 >= $length) return '';
+				if ($depth === 0) $top .= substr($value, $index, 2);
+				if ($value[$index + 1] === "\r" && ($value[$index + 2] ?? '') === "\n") $index++;
+				$index++;
+				continue;
+			}
+			if ($quote !== '') {
+				if (strpos("\r\n\f", $char) !== false) return '';
+				if ($char === $quote) $quote = '';
+				continue;
+			}
+			if ($char === '/' && ($value[$index + 1] ?? '') === '*') {
+				$end = strpos($value, '*/', $index + 2);
+				if ($end === false) return '';
+				if ($depth === 0) $top .= ' ';
+				$index = $end + 1;
+				continue;
+			}
+			// A field contains one value, never declarations, selectors or priority flags.
+			if (strpos('{};', $char) !== false || ($depth === 0 && $char === '!')) return '';
+			if ($char === '"' || $char === "'") {
+				$quote = $char;
+				if ($depth === 0) $top .= $char;
+			} elseif ($char === '(') {
+				$depth++;
+			} elseif ($char === ')') {
+				if ($depth === 0) return '';
+				$depth--;
+			} elseif ($depth === 0) {
+				$top .= $char;
+			}
+		}
+		if ($depth !== 0 || $quote !== '') return '';
+		$image_only = preg_match('/^\s*(?:(?:url|(?:repeating-)?(?:linear|radial|conic)-gradient|(?:-webkit-)?image-set|image|cross-fade|element|var|none)\s*,?\s*)+$/i', $top);
+		// CSS is also embedded in a preview style element; never emit literal HTML tag delimiters.
+		$value = str_replace(array('<', '>'), array('\\3c ', '\\3e '), $value);
+		return ($image_only ? 'background-image' : 'background').': '.$value.';';
+	};
 
 	if (!isset($prop['style'] ) || !$prop['style'] ) {
 		// テンプレートファイルを読み込む
@@ -342,8 +396,8 @@
 				break;
 			case 'floating':
 				$file_text = str_replace(array('/*EX-BORDER*/', '/*IN-BORDER*/'), 'border: none /*IMPORTANT*/;', $file_text );
-				$css = '.lkc-external-wrap, .lkc-internal-wrap { position: relative; display: flow-root; margin: 12px; padding: 12px; border: none; box-shadow: none; overflow: visible; }';
-				$css .= '.lkc-external-wrap::before, .lkc-internal-wrap::before { content: ""; position: absolute; inset: -12px 12px 12px -12px; pointer-events: none; z-index: 0; }';
+				$css = '.lkc-external-wrap, .lkc-internal-wrap { position: relative; isolation: isolate; display: flow-root; margin: 12px; padding: 0; border: none; box-shadow: none; overflow: visible; }';
+				$css .= '.lkc-external-wrap::before, .lkc-internal-wrap::before { content: ""; position: absolute; inset: -12px 12px 12px -12px; pointer-events: none; z-index: 2; }';
 				foreach (array('ex', 'in') as $t) {
 					$border_enabled = !empty($prop[$t.'-border-enabled']);
 					$border_color = $prop[$t.'-border-color'] ?? '';
@@ -357,13 +411,13 @@
 					$css .= '.lkc-'.$t.'ternal-wrap::before { '.$border.' }';
 				}
 				$css .= '.lkc-external-wrap > *, .lkc-internal-wrap > * { position: relative; z-index: 1; }';
-				$css .= '.lkc-external-wrap .lkc-card, .lkc-internal-wrap .lkc-card { margin: 0; padding: 0; }';
+				$css .= '.lkc-external-wrap .lkc-card, .lkc-internal-wrap .lkc-card { padding: 0; }';
 				$css .= '.lkc-info { border-radius: 10px; }';
 				$file_text = str_replace('/*OPTION*/', $css, $file_text );
 				break;
 			case 'floating2':
 				$file_text = str_replace(array('/*EX-BORDER*/', '/*IN-BORDER*/'), 'border: none /*IMPORTANT*/;', $file_text );
-				$css = '.lkc-external-wrap, .lkc-internal-wrap { position: relative; display: flow-root; margin: 12px; padding: 12px; border: none; box-shadow: none; overflow: visible; }';
+				$css = '.lkc-external-wrap, .lkc-internal-wrap { position: relative; display: flow-root; margin: 12px; padding: 0; border: none; box-shadow: none; overflow: visible; }';
 				$css .= '.lkc-external-wrap::before, .lkc-internal-wrap::before { content: ""; position: absolute; inset: -12px 12px 12px -12px; pointer-events: none; z-index: 0; }';
 				foreach (array('ex', 'in') as $t) {
 					$border_enabled = !empty($prop[$t.'-border-enabled']);
@@ -378,9 +432,36 @@
 					$css .= '.lkc-'.$t.'ternal-wrap::before { '.$border.' }';
 				}
 				$css .= '.lkc-external-wrap > *, .lkc-internal-wrap > * { position: relative; z-index: 1; }';
-				$css .= '.lkc-external-wrap .lkc-card, .lkc-internal-wrap .lkc-card { margin: 0; padding: 0; transform: translate(-12px, -12px); }';
+				$css .= '.lkc-external-wrap .lkc-card, .lkc-internal-wrap .lkc-card { padding: 0; transform: translate(-12px, -12px); }';
 				$css .= '.lkc-info { border-radius: 10px; }';
-				$css .= '.lkc-content, .lkc-content-item, .lkc-info { overflow: visible !important; } .lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { text-shadow: none !important; } .lkc-title, .lkc-url:not(.lkc-info *), .lkc-excerpt, .lkc-info > * { filter: drop-shadow(8px 8px 3px #000000); } .lkc-info { position: relative; z-index: 0; } .lkc-content { position: relative; z-index: 1; } .lkc-thumbnail { position: relative; z-index: 2; filter: drop-shadow(8px 8px 3px #00000099); } .lkc-info > .lkc-info-items { filter: drop-shadow(8px 8px 3px #00000099); }';
+				$css .= '.lkc-content, .lkc-content-item, .lkc-info, .lkc-info .lkc-date { overflow: visible !important; } .lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { text-shadow: none !important; } .lkc-title, .lkc-url:not(.lkc-info *), .lkc-excerpt, .lkc-info > * { filter: drop-shadow(12px 12px 3px #000000); } .lkc-info { position: relative; z-index: 0; } .lkc-content { position: relative; z-index: 1; } .lkc-thumbnail { position: relative; z-index: 2; filter: drop-shadow(12px 12px 3px #0000004d); } .lkc-info, .lkc-info * { filter: none !important; } .lkc-info .lkc-domain, .lkc-info .lkc-title, .lkc-info .lkc-url-info, .lkc-info .lkc-added, .lkc-info .lkc-cat-list, .lkc-info .lkc-date-text { filter: drop-shadow(12px 12px 3px #000000) !important; } .lkc-info .lkc-siteicon, .lkc-info .lkc-share, .lkc-info .lkc-date-icon { filter: drop-shadow(12px 12px 3px #0000004d) !important; } .lkc-info .lkc-date-icon, .lkc-info .lkc-date-text { display: inline-block; }';
+				$css .= '.lkc-info > .lkc-info-items { padding-bottom: 24px !important; margin-bottom: -24px !important; }';
+				$file_text = str_replace('/*OPTION*/', $css, $file_text );
+				break;
+			case 'corkboard':
+				$css = '.lkc-external-wrap, .lkc-internal-wrap { background: #f2cfaa url("'.$this->plugin_dir_url.'img/corkboard-700x200-light.png") repeat 0 0 / 700px 200px !important; border: 8px solid #a77443 !important; border-radius: 5px !important; box-shadow: inset 0 0 0 1px #704722, inset 0 2px 7px #70472266, 0 3px 6px #00000033 !important; }';
+				foreach (array('ex', 'in') as $t) {
+					$tint = 'color-mix(in srgb, '.($prop[$t.'-bg-color'] ?: '#ffffff').' 15%, transparent)';
+					$css .= '.lkc-'.$t.'ternal-wrap { background-image: linear-gradient('.$tint.', '.$tint.'), url("'.$this->plugin_dir_url.'img/corkboard-700x200-light.png") !important; }';
+				}
+				$css .= '.lkc-card, .lkc-content, .lkc-info { background: transparent !important; }';
+				$file_text = str_replace('/*OPTION*/', $css, $file_text );
+				break;
+			case 'blackboard':
+			case 'whiteboard':
+				$is_blackboard = $prop['special-format'] === 'blackboard';
+				$board_color = $is_blackboard ? '#234b3d' : '#ffffff';
+				$frame_color = $is_blackboard ? '#a77443' : '#b8bec4';
+				$css = '.lkc-external-wrap, .lkc-internal-wrap { background: '.$board_color.' !important; border: 8px solid '.$frame_color.' !important; border-radius: 4px !important; box-shadow: inset 0 1px 5px #00000044, 0 3px 6px #00000033 !important; }';
+				if ($is_blackboard) {
+					$css .= '.lkc-external-wrap, .lkc-internal-wrap { background-image: repeating-linear-gradient(3deg, #ffffff03 0 1px, transparent 1px 4px), radial-gradient(ellipse at 30% 40%, #ffffff12, transparent 70%) !important; }';
+				} else {
+					$css .= '.lkc-external-wrap, .lkc-internal-wrap { background-image: linear-gradient(165deg, #e8eef344, #ffffff00 45%, #dce5ed55) !important; }';
+				}
+				foreach (array('ex', 'in') as $t) {
+					$css .= '.lkc-'.$t.'ternal-wrap { background-color: color-mix(in srgb, '.($prop[$t.'-bg-color'] ?: '#ffffff').' 15%, '.$board_color.') !important; }';
+				}
+				$css .= '.lkc-card, .lkc-content, .lkc-info, .lkc-title, .lkc-excerpt, .lkc-url, .lkc-url-info, .lkc-date { background: transparent !important; }';
 				$file_text = str_replace('/*OPTION*/', $css, $file_text );
 				break;
 			case 'sticky-note':
@@ -526,6 +607,21 @@
 				$css	.=	'.lkc-excerpt	{ padding: 4px; }';
 				$file_text	=	str_replace('/*OPTION*/', $css, $file_text );
 				break;
+			case 'w10': // Windows 11 (retain the saved preset key)
+				$file_text = str_replace(array('/*EX-BORDER*/', '/*IN-BORDER*/'), 'border: none;', $file_text );
+				$css = '.lkc-external-wrap, .lkc-internal-wrap { display: flow-root; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }';
+				$css .= '.lkc-card { position: relative; padding: 0 !important; border: 1px solid #c7c7c7; border-radius: 8px !important; overflow: hidden !important; background: #fff; box-shadow: 0 8px 28px #00000033; }';
+				$css .= '.lkc-win10-titlebar { display: flex; align-items: center; justify-content: space-between; height: 32px; border-radius: 7px 7px 0 0; overflow: hidden; background: #f3f3f3; color: #222; border-bottom: 1px solid #e5e5e5; font: 12px/30px "Segoe UI", sans-serif; }';
+				$css .= '.lkc-win10-name { display: flex; align-items: center; gap: 6px; min-width: 0; padding-left: 10px; overflow: hidden; white-space: nowrap; } .lkc-win10-site-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .lkc-win10-siteicon { display: inline-flex; flex: 0 0 16px; width: 16px; height: 16px; margin: 0; padding: 0; } .lkc-win10-siteicon img { display: block; width: 16px; height: 16px; object-fit: contain; margin: 0; } .lkc-win10-controls { display: flex; flex: 0 0 auto; align-self: stretch; } .lkc-win10-controls > span { position: relative; display: block; width: 40px; }';
+				$css .= '.lkc-win10-controls > [role="button"] { cursor: pointer; } .lkc-win10-minimize:hover, .lkc-win10-maximize:hover { background: rgba(255,255,255,.15); } .lkc-win10-close:hover { background: #e81123; } .lkc-win10-controls > [role="button"]:focus-visible { outline: 2px solid #0078d7; outline-offset: -2px; } .lkc-win10-controls > span::before { content: ""; position: absolute; left: 15px; top: 14px; width: 10px; height: 1px; background: #222; } .lkc-win10-controls > .lkc-win10-maximize::before { top: 10px; height: 10px; background: none; border: 1px solid #222; box-sizing: border-box; } .lkc-win10-controls > .lkc-win10-close::before { top: 10px; height: 10px; background: linear-gradient(45deg, transparent 45%, #222 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #222 45% 55%, transparent 55%); }';
+				$css .= '.lkc-content { margin: 0 !important; padding: 8px !important; } .lkc-info { margin: 0 !important; padding: 4px 8px !important; border-radius: 0; background: #f4f4f4; } .lkc-heading { z-index: 2; }';
+				foreach (array('ex', 'in') as $t) {
+					$css .= '.lkc-'.$t.'ternal-wrap .lkc-win10-titlebar { background-color: '.($prop[$t.'-bg-color'] ?: '#f3f3f3').' !important; }';
+				}
+				$css .= '.pz-lkc-win11 { position: relative; isolation: isolate; } .pz-lkc-win11 > .lkc-external-wrap, .pz-lkc-win11 > .lkc-internal-wrap { position: relative; z-index: 1; } .lkc-win11-desktop-icon { position: absolute; z-index: 0; top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; width: 120px; max-width: 100%; pointer-events: none; visibility: hidden; } .pz-lkc-window-away > .lkc-win11-desktop-icon { visibility: visible; } .lkc-win11-desktop-icon img { display: block; width: 64px !important; height: 64px !important; object-fit: contain; margin: 0 !important; padding: 0 !important; border: 0 !important; } .lkc-win11-desktop-icon > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; text-align: center; font-size: 12px; line-height: 16px; color: #fff; text-shadow: 1px 1px 2px #000, -1px -1px 2px #000; }';
+				$css .= '.linkcard.pz-lkc-win11, .linkcard.pz-lkc-win11 * { cursor: default !important; }';
+				$file_text = str_replace('/*OPTION*/', $css, $file_text );
+				break;
 			case 'mac': // Mac OS
 				$file_text = str_replace('/*EX-BORDER*/', 'border: none;', $file_text );
 				$file_text = str_replace('/*IN-BORDER*/', 'border: none;', $file_text );
@@ -534,7 +630,7 @@
 				$css .= '.lkc-card { margin: 12px; padding: 8px; border: 1px solid #b8c0cc; border-radius: 10px; background: linear-gradient(#f8fafc, #e8edf3); box-shadow: 0 3px 10px rgba(0,0,0,.22); }';
 				$css .= '.lkc-external-wrap .lkc-heading, .lkc-internal-wrap .lkc-heading { z-index: 2; }';
 				$css .= '.lkc-info { position: relative; margin: -8px -8px 8px; padding: 5px 8px 5px 44px; border-radius: 9px 9px 0 0; background: linear-gradient(#eaf3ff, #c9dcf5); color: #1d3557; font-size: 11px; line-height: 16px; }';
-				$css .= '.lkc-info::before { content: ""; position: absolute; left: 10px; top: 9px; width: 9px; height: 9px; border-radius: 50%; background: #ff5f57; box-shadow: 13px 0 #febc2e, 26px 0 #28c840; }';
+				$css .= '.lkc-mac-controls { position: absolute; left: 10px; top: 9px; z-index: 4; display: flex; gap: 4px; } .lkc-mac-controls > span { display: block; width: 9px; height: 9px; border-radius: 50%; } .lkc-mac-close { background: #ff5f57; cursor: pointer; } .lkc-mac-minimize { background: #febc2e; cursor: pointer; } .lkc-mac-zoom { background: #28c840; } .lkc-mac-controls > [role="button"]:focus-visible { outline: 2px solid #333; outline-offset: 2px; } .lkc-mac-controls > span { position: relative; } .lkc-mac-controls > span::after { content: ""; position: absolute; inset: 0; opacity: 0; pointer-events: none; } .lkc-mac-controls:hover > span::after, .lkc-mac-controls:focus-within > span::after { opacity: 1; } .lkc-mac-close::after { background: linear-gradient(45deg, transparent 42%, #78201b 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, #78201b 42% 58%, transparent 58%); margin: 2px; } .lkc-mac-minimize::after { background: linear-gradient(#805509, #805509) center / 5px 1px no-repeat; } .lkc-mac-zoom::after { background: linear-gradient(135deg, #075f18 50%, transparent 50%) 2px 2px / 3px 3px no-repeat, linear-gradient(315deg, #075f18 50%, transparent 50%) 4px 4px / 3px 3px no-repeat; }';
 				$css .= '.lkc-info { text-align: center; } .lkc-domain { color: #000 /*IMPORTANT*/; margin-left: auto; margin-right: auto; text-align: center; } .lkc-siteicon, .lkc-share { display: none /*IMPORTANT*/; } .lkc-title { color: #111827; font-weight: 600; } .lkc-url, .lkc-url-info { color: #1769aa; } .lkc-thumbnail { margin: 0 8px /*IMPORTANT*/; }';
 				$file_text = str_replace('/*OPTION*/', $css, $file_text );
 				break;
@@ -553,8 +649,11 @@
 				$css .= '.lkc-external-wrap::after, .lkc-internal-wrap::after { content: ""; position: absolute; z-index: 5; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 44%, rgba(255,255,255,.72) 50%, transparent 56%) 100% 0 / 300% 100% no-repeat; opacity: 0; pointer-events: none; transition: background-position .55s ease, opacity .2s ease; }';
 				$css .= '.lkc-external-wrap:hover::after, .lkc-internal-wrap:hover::after { background-position: 0 0; opacity: 1; }';
 				$css .= '.lkc-title { text-shadow: 0 1px rgba(255,255,255,.7); }';
-				$css .= '.lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { text-shadow: 4px 4px 5px #00000088 /*IMPORTANT*/; }';
+				$css .= '.lkc-info, .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { text-shadow: none !important; } .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { filter: drop-shadow(4px 4px 5px #000000); }';
 				$css .= '.lkc-info { background: rgba(255,255,255,.28); }';
+				$css .= '.lkc-card, .lkc-content { overflow: hidden !important; } .lkc-content-item, .lkc-info { overflow: visible !important; } .lkc-title, .lkc-url, .lkc-url-info, .lkc-date, .lkc-excerpt { overflow: hidden !important; } .lkc-info > .lkc-info-items { padding-bottom: 16px !important; margin-bottom: -16px !important; }';
+				$css .= '.lkc-info, .lkc-info * { text-shadow: none !important; } .lkc-info > * { filter: none; } .lkc-info .lkc-domain, .lkc-info .lkc-title, .lkc-info .lkc-url-info, .lkc-info .lkc-date, .lkc-info .lkc-added, .lkc-info .lkc-cat-list { filter: drop-shadow(4px 4px 5px #000000); } .lkc-info .lkc-siteicon, .lkc-info .lkc-share, .lkc-thumbnail { filter: drop-shadow(4px 4px 5px #00000088); }';
+				$css .= '.lkc-thumbnail { --pz-lkc-glass-thumbnail-inset: 8; }';
 				$file_text = str_replace('/*OPTION*/', $css, $file_text );
 				break;
 			case 'metal': // Metal
@@ -569,7 +668,7 @@
 				$css .= '.lkc-external-wrap .lkc-heading, .lkc-internal-wrap .lkc-heading { z-index: 6; }';
 				$css .= '.lkc-external-wrap::after, .lkc-internal-wrap::after { content: ""; position: absolute; z-index: 5; inset: 0; border-radius: inherit; background: linear-gradient(110deg, transparent 44%, rgba(255,255,255,.6) 50%, transparent 56%) 100% 0 / 300% 100% no-repeat; opacity: 0; pointer-events: none; transition: background-position .55s ease, opacity .2s ease; }';
 				$css .= '.lkc-external-wrap:hover::after, .lkc-internal-wrap:hover::after { background-position: 0 0; opacity: 1; }';
-				$css .= '.lkc-title { color: #111820; font-weight: 700; text-shadow: 0 1px rgba(255,255,255,.7); } .lkc-url, .lkc-url-info { color: #164f7a; }';
+				$css .= '.lkc-title { color: #111820; font-weight: 700; } .lkc-url, .lkc-url-info { color: #164f7a; }';
 				$file_text = str_replace('/*OPTION*/', $css, $file_text );
 				break;
 			case 'browser': // Browser
@@ -1066,11 +1165,7 @@
 				$value				=	$prop[$key];
 				$pname				=	strtoupper($key );
 				if		($value_bg_enabled && $value ) {
-					if	(preg_match('/https?(:\/\/[-_.!~*\'()a-zA-Z0-9;\/?:\@&=+\$,%#]+)$/',	$value ) ) {
-						$file_text	=	str_replace('/*'.$pname.'*/',	'background-image: url("'.esc_url($value ).'");',		$file_text );
-					} else {
-						$file_text	=	str_replace('/*'.$pname.'*/',	'background-image: '.esc_html($value ).';',				$file_text );
-					}
+					$file_text = str_replace('/*'.$pname.'*/', $background_declaration($value), $file_text);
 				}
 
 				// リンクカードの枠線
@@ -1143,11 +1238,7 @@
 					}
 					$value_hover_image	= isset($prop[$t.'-hover-bg-image'] ) ? $prop[$t.'-hover-bg-image'] : '';
 					if	($value_hover_image ) {
-						if	(preg_match('/https?(:\/\/[-_.!~*\'()a-zA-Z0-9;\/?:\@&=+\$,%#]+)$/',	$value_hover_image ) ) {
-							$file_text	=	str_replace('/*'.$T.'-HOVER-BG-IMAGE*/', 'background-image: url("'.esc_url($value_hover_image ).'");', $file_text );
-						} else {
-							$file_text	=	str_replace('/*'.$T.'-HOVER-BG-IMAGE*/', 'background-image: '.esc_html($value_hover_image ).';', $file_text );
-						}
+						$file_text = str_replace('/*'.$T.'-HOVER-BG-IMAGE*/', $background_declaration($value_hover_image), $file_text);
 					}
 				}
 				$value_hover_border_enabled	= isset($prop[$t.'-hover-border-enabled'] ) ? $prop[$t.'-hover-border-enabled'] : 0;
@@ -1256,7 +1347,7 @@
 			if ($font_family !== '') {
 				$file_text .= '.lkc-external-wrap, .lkc-internal-wrap, .lkc-external-wrap *, .lkc-internal-wrap * { font-family: '.$font_family.' !important; }';
 			}
-			$file_text .= "\n.linkcard, .lkc-content { display: flex; flex-direction: column; } .lkc-content-layout { display: flow-root; flex: 0 0 auto; min-width: 0; }";
+			$file_text .= "\n.lkc-content { display: flex; flex-direction: column; } .lkc-content-layout { display: flow-root; flex: 0 0 auto; min-width: 0; }";
 			// 追加CSS
 			if (isset($prop['css-add'] ) ) {
 				$file_text	=	str_replace('/*CSS-ADD*/',			esc_html($prop['css-add'] ), $file_text );
@@ -1282,7 +1373,13 @@
 			$info_text_comp	=	'/*'.self::PLUGIN_ACRONYM.PZLKC_PLUGIN_VERSION.'#'.$this->now.'*/';				// 圧縮版の生成情報
 
 			// テンプレート内に残ったコメントを削除
-			$file_text		=	preg_replace('/\s*\/\*[^*]*\*+([^\/][^*]*\*+)*\//', '', $file_text );		// コメントの削除
+			$comment_tokens = <<<'REGEX'
+~("[^"\\]*+(?:\\.[^"\\]*+)*+"|'[^'\\]*+(?:\\.[^'\\]*+)*+')|/\*.*?\*/~s
+REGEX;
+			$without_comments = preg_replace_callback($comment_tokens, static function($match) {
+				return $match[1] ?? '';
+			}, $file_text);
+			if ($without_comments !== null) $file_text = $without_comments;
 			$css_text		=	$charset.PHP_EOL.$info_text.PHP_EOL.PHP_EOL.$file_text;
 			$css_text_comp	=	$charset.$this->pz_CompressCSS($file_text ).$info_text_comp;
 

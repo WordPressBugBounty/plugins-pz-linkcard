@@ -1,4 +1,5 @@
 (function() {
+	let lastTabName = null;
 	// Pz-LinkCardの設定画面のときのみ動作
 	if (document.querySelector('.pz-dashboard')) {
 		// 最後に開いていたタブを開く
@@ -105,6 +106,11 @@
 	function tab_update_name(tab) {
 		const tabName = document.querySelector('.pz-tab-name');
 		if (tabName && tab) tabName.textContent = tab.textContent;
+		const name = tab?.getAttribute('name') || null;
+		if (name !== lastTabName) {
+			lastTabName = name;
+			document.dispatchEvent(new CustomEvent('pz-linkcard-tab-change'));
+		}
 	}
 
 	// タブの有効化／無効化
